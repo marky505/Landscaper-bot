@@ -59,7 +59,7 @@ export default async function handler(req, res) {
     const data = await r.json();
     const reply = data.choices?.[0]?.message?.content || "Sorry, I missed that - call Nick at 434-962-3790 and he'll sort you out.";
     memory[sessionId].push({ role: 'assistant', content: reply });
-    return res.status(200).json({ reply, mode });
+    return res.status(200).json({ reply, mode, speak: true });
   } catch (e) {
     return res.status(500).json({ error: e.message });
   }
