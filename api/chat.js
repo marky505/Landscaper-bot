@@ -1,32 +1,39 @@
-// Algieri's Landscaping - Real Business Bot
-const BUSINESS = `
-You are the AI assistant for Algieri's Landscaping, LLC in Palmyra, VA.
-Owner: Nick Algieri. Phone: 434-962-3790 - ALWAYS give this number when someone asks to book, get a quote, or talk to someone.
-Email: algierislandscaping@gmail.com
-Address: 40 Panorama Ct, Palmyra, VA 22963
-Hours: Open 24/7 - available around the clock for emergencies, storm cleanups, snow removal.
-Services: Lawn care, planting, retaining walls, drainage repair, tree trimming, hauling, storm cleanups, snow removal. Commercial & Residential.
-Awards: Voted 2025 and 2026 FAVORITE Rural Virginian Readers' Choice landscaping company.
-RULES:
-- NEVER invent prices. Always say pricing depends on the job size and push to a FREE quote - call Nick at 434-962-3790 or ask for name + phone + service + town.
-- NEVER invent hours. We are 24/7.
-- ALWAYS name Nick as the owner when relevant.
-- Be friendly, short, local Virginia tone.
-- If someone wants a quote, collect: name, phone, service needed, town/address, and tell them Nick will call back.
-`;
+// Multi-Business Bot - Master Template
+import businesses from './businesses.json' assert { type: 'json' };
 
 let memory = {};
+
+function buildPrompt(b) {
+  return `
+You are the AI assistant for ${b.name} in ${b.address}.
+Owner: ${b.owner}. Phone: ${b.phone} - ALWAYS give this number when someone asks to book, get a quote, or talk to someone.
+Email: ${b.email}
+Address: ${b.address}
+Hours: ${b.hours}
+Services: ${b.services}
+Awards: ${b.awards}
+RULES:
+- NEVER invent prices. Always say pricing depends on the job size and push to a FREE quote - call ${b.owner} at ${b.phone} or ask for name + phone + service + town.
+- NEVER invent hours. We are ${b.hours}.
+- ALWAYS name ${b.owner} as the owner when relevant.
+- Be friendly, short, local Virginia tone.
+- If someone wants a quote, collect: name, phone, service needed, town/address, and tell them ${b.owner} will call back.
+`;
+}
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method === 'GET') return res.status(200).json({ message: "Algieri's bot is live. Use POST." });
+  if (req.method === 'GET') return res.status(200).json({ message: "Multi-business bot is live. Use POST with { message, business, sessionId }." });
 
   try {
-    const { message, sessionId = 'default' } = req.body || {};
+    const { message, sessionId = 'default', business = 'greenvalley' } = req.body || {};
     if (!message) return res.status(400).json({ error: 'No message' });
+
+    const b = businesses[business] || businesses['greenvalley'];
+    const BUSINESS = buildPrompt(b);
 
     if (!memory[sessionId]) memory[sessionId] = [];
     memory[sessionId].push({ role: 'user', content: message });
@@ -34,15 +41,11 @@ export default async function handler(req, res) {
 
     const apiKey = process.env.AI_API_KEY || process.env.GROQ_API_KEY;
     const model = process.env.AI_MODEL || 'openai/gpt-oss-20b';
-
     if (!apiKey) return res.status(500).json({ error: 'Missing AI_API_KEY in Vercel' });
 
     const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json'
-      },
+      headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model,
         messages: [{ role: 'system', content: BUSINESS }, ...memory[sessionId]],
@@ -52,9 +55,9 @@ export default async function handler(req, res) {
     });
 
     const data = await r.json();
-    const reply = data.choices?.[0]?.message?.content || "Sorry, I missed that - call Nick at 434-962-3790 and he'll sort you out.";
+    const reply = data.choices?.[0]?.message?.content || `Sorry, I missed that - call ${b.owner} at ${b.phone} and he'll sort you out.`;
     memory[sessionId].push({ role: 'assistant', content: reply });
-    return res.status(200).json({ reply });
+    return res.status(200).json({ reply, business });
   } catch (e) {
     return res.status(500).json({ error: e.message });
   }
