@@ -1,5 +1,19 @@
-// Multi-Business Bot - Master Template
-import businesses from './businesses.json' assert { type: 'json' };
+// Multi-Business Bot - Master Template - NO JSON IMPORT
+
+// This is your client list. To add a new client, just copy the greenvalley block,
+// change the name to their id, and fill in their info. No new bot needed.
+const businesses = {
+  greenvalley: {
+    name: "Green Valley Landscaping LLC",
+    owner: "Jake Miller",
+    phone: "555-010-1234",
+    email: "hello@greenvalleylandscaping.demo",
+    address: "12 Oak Street, Charlottesville, VA 22903",
+    hours: "Open 24/7",
+    services: "Lawn care, planting, retaining walls, drainage repair, tree trimming, hauling, storm cleanups, snow removal. Commercial & Residential.",
+    awards: "Voted Favorite Local Landscaper"
+  }
+};
 
 let memory = {};
 
