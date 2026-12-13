@@ -1,64 +1,57 @@
 // ============================================================
-// ⚠️ READ THIS FIRST - DO NOT DELETE THIS COMMENT
+// ⚠️ READ THIS FIRST
 // ============================================================
 // GREEN VALLEY = FAKE TEMPLATE BUSINESS
 // It is NOT a real client. It is the demo you show to every
-// new landscaper so they can see what THEIR bot would look like.
+// new landscaper.
 //
 // RULE: NEVER edit greenvalley for a real client.
 // To add a new real client:
-// 1. COPY the whole greenvalley block below
-// 2. PASTE it underneath
-// 3. Change the id (e.g. greenvalley -> smith)
-// 4. Fill in THEIR real name, phone, email, key
-// 5. Leave greenvalley alone - it stays as the template
+// 1. Open businesses.json (NOT this file)
+// 2. COPY the whole greenvalley block in businesses.json
+// 3. PASTE it underneath in businesses.json
+// 4. Change the id (e.g. greenvalley -> smith)
+// 5. Fill in THEIR real name, phone, email, key
+// 6. Leave greenvalley alone
 //
 // Real clients:
 // Client 1 = Free Web3Forms #1
 // Client 2 = Free Web3Forms #2
 // Client 3 = You buy Pro, then add him same way
+//
+// THIS FILE (chat.js) = BRAIN ONLY. You never edit it for new clients.
+// businesses.json = DATA ONLY. That's the only file you edit.
 // ============================================================
 
-// Multi-Business Bot - Master Template - NO JSON IMPORT
-// This is your client list. To add a new client, just copy the greenvalley block,
-// change the name to their id, and fill in their info. No new bot needed.
+import fs from 'fs';
+import path from 'path';
 
-const businesses = {
-  // --------------------------------------------------------
-  // TEMPLATE - FAKE BUSINESS - DO NOT EDIT FOR REAL CLIENTS
-  // --------------------------------------------------------
-  greenvalley: {
-    name: "Green Valley Landscaping LLC",
-    owner: "Jake Miller",
-    phone: "555-010-1234",
-    email: "hello@greenvalleylandscaping.demo",
-    address: "12 Oak Street, Charlottesville, VA 22903",
-    hours: "Open 24/7",
-    services: "Lawn care, planting, retaining walls, drainage repair, tree trimming, hauling, storm cleanups, snow removal. Commercial & Residential.",
-    awards: "Voted Favorite Local Landscaper",
-    botEnabled: true, // Template always stays ON for demos
-    web3forms_key: "PASTE_GREENVALLEY_KEY_HERE",
-    subscriptionStatus: "active"
+// Load businesses from businesses.json - single source of truth
+// This file is in api/chat.js, businesses.json is one folder up: ../businesses.json
+function loadBusinesses() {
+  try {
+    const filePath = path.join(process.cwd(), 'businesses.json');
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    return JSON.parse(raw);
+  } catch (e) {
+    // Fallback if file not found - use template so bot still works for demo
+    return {
+      greenvalley: {
+        name: "Green Valley Landscaping LLC",
+        owner: "Jake Miller",
+        phone: "555-010-1234",
+        email: "hello@greenvalleylandscaping.demo",
+        address: "12 Oak Street, Charlottesville, VA 22903",
+        hours: "Open 24/7",
+        services: "Lawn care, planting, retaining walls, drainage repair, tree trimming, hauling, storm cleanups, snow removal. Commercial & Residential.",
+        awards: "Voted Favorite Local Landscaper",
+        botEnabled: true,
+        web3forms_key: "PASTE_GREENVALLEY_KEY_HERE",
+        subscriptionStatus: "active"
+      }
+    };
   }
-
-  // --------------------------------------------------------
-  // REAL CLIENTS GO BELOW HERE - Copy greenvalley to add one
-  // Example:
-  // smith: {
-  //   name: "Smith Landscaping",
-  //   owner: "Mike Smith",
-  //   phone: "REAL PHONE",
-  //   email: "REAL EMAIL",
-  //   address: "REAL ADDRESS",
-  //   hours: "REAL HOURS",
-  //   services: "REAL SERVICES",
-  //   awards: "",
-  //   botEnabled: true,
-  //   web3forms_key: "HIS_REAL_KEY_HERE",
-  //   subscriptionStatus: "active"
-  // },
-  // --------------------------------------------------------
-};
+}
 
 let memory = {};
 
@@ -87,10 +80,11 @@ export default async function handler(req, res) {
     const { message, sessionId = 'default', business = 'greenvalley' } = req.body || {};
     if (!message) return res.status(400).json({ error: 'No message' });
 
+    const businesses = loadBusinesses();
     const b = businesses[business] || businesses['greenvalley'];
 
     // --- KILL SWITCH: If this business hasn't paid, bot is OFF ---
-    // You control this from the businesses list above.
+    // You control this in businesses.json only.
     // true = bot works, false = bot is paused, quote form still works.
     if (b.botEnabled === false) {
       return res.status(200).json({
