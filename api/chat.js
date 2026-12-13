@@ -1,8 +1,32 @@
-// Multi-Business Bot - Master Template - NO JSON IMPORT
+// ============================================================
+// ⚠️ READ THIS FIRST - DO NOT DELETE THIS COMMENT
+// ============================================================
+// GREEN VALLEY = FAKE TEMPLATE BUSINESS
+// It is NOT a real client. It is the demo you show to every
+// new landscaper so they can see what THEIR bot would look like.
+//
+// RULE: NEVER edit greenvalley for a real client.
+// To add a new real client:
+// 1. COPY the whole greenvalley block below
+// 2. PASTE it underneath
+// 3. Change the id (e.g. greenvalley -> smith)
+// 4. Fill in THEIR real name, phone, email, key
+// 5. Leave greenvalley alone - it stays as the template
+//
+// Real clients:
+// Client 1 = Free Web3Forms #1
+// Client 2 = Free Web3Forms #2
+// Client 3 = You buy Pro, then add him same way
+// ============================================================
 
+// Multi-Business Bot - Master Template - NO JSON IMPORT
 // This is your client list. To add a new client, just copy the greenvalley block,
 // change the name to their id, and fill in their info. No new bot needed.
+
 const businesses = {
+  // --------------------------------------------------------
+  // TEMPLATE - FAKE BUSINESS - DO NOT EDIT FOR REAL CLIENTS
+  // --------------------------------------------------------
   greenvalley: {
     name: "Green Valley Landscaping LLC",
     owner: "Jake Miller",
@@ -11,27 +35,44 @@ const businesses = {
     address: "12 Oak Street, Charlottesville, VA 22903",
     hours: "Open 24/7",
     services: "Lawn care, planting, retaining walls, drainage repair, tree trimming, hauling, storm cleanups, snow removal. Commercial & Residential.",
-    awards: "Voted Favorite Local Landscaper"
+    awards: "Voted Favorite Local Landscaper",
+    botEnabled: true, // Template always stays ON for demos
+    web3forms_key: "PASTE_GREENVALLEY_KEY_HERE",
+    subscriptionStatus: "active"
   }
+
+  // --------------------------------------------------------
+  // REAL CLIENTS GO BELOW HERE - Copy greenvalley to add one
+  // Example:
+  // smith: {
+  //   name: "Smith Landscaping",
+  //   owner: "Mike Smith",
+  //   phone: "REAL PHONE",
+  //   email: "REAL EMAIL",
+  //   address: "REAL ADDRESS",
+  //   hours: "REAL HOURS",
+  //   services: "REAL SERVICES",
+  //   awards: "",
+  //   botEnabled: true,
+  //   web3forms_key: "HIS_REAL_KEY_HERE",
+  //   subscriptionStatus: "active"
+  // },
+  // --------------------------------------------------------
 };
 
 let memory = {};
 
 function buildPrompt(b) {
   return `
-You are the AI assistant for ${b.name} in ${b.address}.
-Owner: ${b.owner}. Phone: ${b.phone} - ALWAYS give this number when someone asks to book, get a quote, or talk to someone.
-Email: ${b.email}
-Address: ${b.address}
-Hours: ${b.hours}
-Services: ${b.services}
-Awards: ${b.awards}
+You are the AI assistant for ${b.name} in ${b.address}. Owner: ${b.owner}. Phone: ${b.phone} - ALWAYS give this number when someone asks to book, get a quote, or talk to someone. Email: ${b.email} Address: ${b.address} Hours: ${b.hours} Services: ${b.services} Awards: ${b.awards}
 RULES:
-- NEVER invent prices. Always say pricing depends on the job size and push to a FREE quote - call ${b.owner} at ${b.phone} or ask for name + phone + service + town.
+- NEVER invent prices. Always say pricing depends on the job size and push to a FREE quote.
 - NEVER invent hours. We are ${b.hours}.
 - ALWAYS name ${b.owner} as the owner when relevant.
 - Be friendly, short, local Virginia tone.
-- If someone wants a quote, collect: name, phone, service needed, town/address, and tell them ${b.owner} will call back.
+- If someone wants a quote, collect: name, phone, service needed, town/address.
+- DO NOT tell them to just call the owner to confirm. Tell them: "I've got your details, ${b.owner} will email you back with your quote" - because the bot sends the quote to email via Web3Forms.
+- If they ask to talk to someone, give phone ${b.phone} BUT also offer to take their details and have ${b.owner} email them back, in case he's busy on a job.
 `;
 }
 
@@ -47,6 +88,18 @@ export default async function handler(req, res) {
     if (!message) return res.status(400).json({ error: 'No message' });
 
     const b = businesses[business] || businesses['greenvalley'];
+
+    // --- KILL SWITCH: If this business hasn't paid, bot is OFF ---
+    // You control this from the businesses list above.
+    // true = bot works, false = bot is paused, quote form still works.
+    if (b.botEnabled === false) {
+      return res.status(200).json({
+        reply: "Hey! The AI chat is currently unavailable for this business. Please use the quote form below and we'll email you back with your quote.",
+        business,
+        botEnabled: false
+      });
+    }
+
     const BUSINESS = buildPrompt(b);
 
     if (!memory[sessionId]) memory[sessionId] = [];
@@ -60,12 +113,7 @@ export default async function handler(req, res) {
     const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: 'system', content: BUSINESS }, ...memory[sessionId]],
-        temperature: 0.7,
-        max_tokens: 500
-      })
+      body: JSON.stringify({ model, messages: [{ role: 'system', content: BUSINESS }, ...memory[sessionId]], temperature: 0.7, max_tokens: 500 })
     });
 
     const data = await r.json();
