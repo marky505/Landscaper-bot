@@ -7,6 +7,9 @@
     "address": "12 Oak Street, Charlottesville, VA 22903",
     "hours": "Open 24/7",
     "services": "Lawn care, planting, retaining walls, drainage repair, tree trimming, hauling, storm cleanups, snow removal. Commercial & Residential.",
-    "awards": "Voted Favorite Local Landscaper"
+    "awards": "Voted Favorite Local Landscaper",
+    "botEnabled": true,
+    "web3forms_key": "PASTE_GREENVALLEY_KEY_HERE",
+    "subscriptionStatus": "active"
   }
 }
