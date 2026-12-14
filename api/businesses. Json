@@ -8,8 +8,8 @@
     "hours": "Open 24/7",
     "services": "Lawn care, planting, retaining walls, drainage repair, tree trimming, hauling, storm cleanups, snow removal. Commercial & Residential.",
     "awards": "Voted Favorite Local Landscaper",
-    "botEnabled": false,
-    "web3forms_key": "PASTE_GREENVALLEY_KEY_HERE",
+    "botEnabled": true,
+    "web3forms_key": "ca091d80-c590-4f7d-9d95-e54c62c0fa87",
     "subscriptionStatus": "active"
   }
 }
