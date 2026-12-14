@@ -27,14 +27,12 @@ import fs from 'fs';
 import path from 'path';
 
 // Load businesses from businesses.json - single source of truth
-// This file is in api/chat.js, businesses.json is one folder up: ../businesses.json
 function loadBusinesses() {
   try {
     const filePath = path.join(process.cwd(), 'businesses.json');
     const raw = fs.readFileSync(filePath, 'utf-8');
     return JSON.parse(raw);
   } catch (e) {
-    // Fallback if file not found - use template so bot still works for demo
     return {
       greenvalley: {
         name: "Green Valley Landscaping LLC",
@@ -51,6 +49,58 @@ function loadBusinesses() {
       }
     };
   }
+}
+
+// ============================================================
+// BACKUP: BOT -> WEB3FORMS
+// Uses the business's key from businesses.json, so each
+// business's leads go to THEIR email automatically.
+// Email is optional - if they skip it, it sends with phone only.
+// ============================================================
+async function sendLeadToWeb3Forms(b, lead) {
+  if (!b.web3forms_key || b.web3forms_key.includes("PASTE_")) {
+    console.log("No Web3Forms key for", b.name, "- skipping send");
+    return { sent: false, reason: "no_key" };
+  }
+  try {
+    const r = await fetch("https://api.web3forms.com/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        access_key: b.web3forms_key,
+        name: lead.name || "Unknown",
+        phone: lead.phone || "",
+        email: lead.email || "",
+        service: lead.service || lead.message || "",
+        town: lead.town || lead.address || "",
+        message: `New lead from AI Chat Bot\n\nName: ${lead.name || "Unknown"}\nPhone: ${lead.phone || ""}\nEmail: ${lead.email || "Not provided (optional)"}\nService: ${lead.service || ""}\nProject Address: ${lead.town || lead.address || ""}\nOriginal message: ${lead.message || ""}`,
+        source: "AI Chat Bot",
+        subject: `New quote from AI Bot - ${lead.name || "New Lead"} - ${b.name}`,
+        from_name: `${b.name} AI Bot`
+      })
+    });
+    const data = await r.json();
+    console.log("Web3Forms bot lead result:", data.success);
+    return { sent: !!data.success, data };
+  } catch (e) {
+    console.log("Web3Forms bot lead error:", e.message);
+    return { sent: false, reason: e.message };
+  }
+}
+
+// Try to spot a lead inside a normal chat message
+// Example: "I'm John, 555-123-4567, need lawn care in Roanoke"
+function tryExtractLead(message) {
+  if (!message) return null;
+  const phoneMatch = message.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/);
+  if (!phoneMatch) return null;
+  return {
+    phone: phoneMatch[0],
+    message: message,
+    name: "Chat Lead",
+    service: message,
+    town: ""
+  };
 }
 
 let memory = {};
@@ -76,6 +126,7 @@ RULES:
 - If they ask to talk to someone, give phone ${b.phone} BUT also offer to take their details and have ${b.owner} email them back, in case he's busy on a job.
 `;
 }
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
@@ -84,21 +135,31 @@ export default async function handler(req, res) {
   if (req.method === 'GET') return res.status(200).json({ message: "Multi-business bot is live. Use POST with { message, business, sessionId }." });
 
   try {
-    const { message, sessionId = 'default', business = 'greenvalley' } = req.body || {};
-    if (!message) return res.status(400).json({ error: 'No message' });
+    const { message, sessionId = 'default', business = 'greenvalley', lead } = req.body || {};
+    if (!message && !lead) return res.status(400).json({ error: 'No message' });
 
     const businesses = loadBusinesses();
     const b = businesses[business] || businesses['greenvalley'];
 
-    // --- KILL SWITCH: If this business hasn't paid, bot is OFF ---
-    // You control this in businesses.json only.
-    // true = bot works, false = bot is paused, quote form still works.
+    // --- KILL SWITCH ---
     if (b.botEnabled === false) {
       return res.status(200).json({
         reply: "Hey! The AI chat is currently unavailable for this business. Please use the quote form below and we'll email you back with your quote.",
         business,
         botEnabled: false
       });
+    }
+
+    // --- CASE 1: Widget already collected a full lead and sends it ---
+    if (lead && lead.phone) {
+      const sent = await sendLeadToWeb3Forms(b, { ...lead, message: message || lead.message });
+      return res.status(200).json({ reply: `Got it ${lead.name || ""} - I've sent your details to ${b.owner}, he'll email you back with your quote.`, business, leadSent: sent.sent });
+    }
+
+    // --- CASE 2: User typed a phone in chat - auto-forward as backup ---
+    const autoLead = tryExtractLead(message);
+    if (autoLead) {
+      await sendLeadToWeb3Forms(b, autoLead);
     }
 
     const BUSINESS = buildPrompt(b);
@@ -120,7 +181,7 @@ export default async function handler(req, res) {
     const data = await r.json();
     const reply = data.choices?.[0]?.message?.content || `Sorry, I missed that - call ${b.owner} at ${b.phone} and he'll sort you out.`;
     memory[sessionId].push({ role: 'assistant', content: reply });
-    return res.status(200).json({ reply, business });
+    return res.status(200).json({ reply, business, leadSent: !!autoLead });
   } catch (e) {
     return res.status(500).json({ error: e.message });
   }
