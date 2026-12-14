@@ -106,7 +106,7 @@ RULES:
 - NEVER invent prices. Always say pricing depends on the job size and push to a FREE quote.
 - NEVER invent hours. We are ${b.hours}.
 - ALWAYS name ${b.owner} as the owner when relevant.
-- Be friendly, short, local Virginia tone. Ask ONE question at a time, don't dump all questions at once.
+- Be friendly, short, local Virginia tone. Ask ONE question at a time, don't dump all questions at once. Do not use tools, do not call functions, just reply with plain text.
 
 QUOTE FLOW - ASK IN THIS ORDER:
 1. Name - MANDATORY - Ask: "What's your name?"
@@ -163,7 +163,7 @@ export default async function handler(req, res) {
     if (memory[sessionId].length > 10) memory[sessionId] = memory[sessionId].slice(-10);
 
     const apiKey = process.env.AI_API_KEY || process.env.GROQ_API_KEY;
-    const model = process.env.AI_MODEL || 'openai/gpt-oss-20b';
+    const model = process.env.AI_MODEL || 'llama-3.3-70b-versatile';
     if (!apiKey) return res.status(500).json({ error: 'Missing AI_API_KEY in Vercel' });
 
     const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -172,11 +172,7 @@ export default async function handler(req, res) {
       body: JSON.stringify({ model, messages: [{ role: 'system', content: BUSINESS }, ...memory[sessionId]], temperature: 0.7, max_tokens: 500 })
     });
 
-        const data = await r.json();
-    console.log("GROQ DEBUG:", JSON.stringify(data).slice(0, 500));
-    if (data.error) {
-      return res.status(200).json({ reply: `Bot debug error: ${data.error.message} - code: ${data.error.code || ""}`, business });
-    }
+    const data = await r.json();
     const reply = data.choices?.[0]?.message?.content || `Sorry, I missed that - call ${b.owner} at ${b.phone} and he'll sort you out.`;
     memory[sessionId].push({ role: 'assistant', content: reply });
     return res.status(200).json({ reply, business, leadSent: !!autoLead });
