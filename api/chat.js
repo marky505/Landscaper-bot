@@ -172,7 +172,11 @@ export default async function handler(req, res) {
       body: JSON.stringify({ model, messages: [{ role: 'system', content: BUSINESS }, ...memory[sessionId]], temperature: 0.7, max_tokens: 500 })
     });
 
-    const data = await r.json();
+        const data = await r.json();
+    console.log("GROQ DEBUG:", JSON.stringify(data).slice(0, 500));
+    if (data.error) {
+      return res.status(200).json({ reply: `Bot debug error: ${data.error.message} - code: ${data.error.code || ""}`, business });
+    }
     const reply = data.choices?.[0]?.message?.content || `Sorry, I missed that - call ${b.owner} at ${b.phone} and he'll sort you out.`;
     memory[sessionId].push({ role: 'assistant', content: reply });
     return res.status(200).json({ reply, business, leadSent: !!autoLead });
