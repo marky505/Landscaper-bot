@@ -1,21 +1,6 @@
 // ============================================================
-// ⚠️ READ THIS FIRST
-// ============================================================
-// GREEN VALLEY = FAKE TEMPLATE BUSINESS
-// It is NOT a real client. It is the demo you show to every
-// new landscaper.
-//
-// RULE: NEVER edit greenvalley for a real client.
-// To add a new real client:
-// 1. Open businesses.json (NOT this file)
-// 2. COPY the whole greenvalley block in businesses.json
-// 3. PASTE it underneath in businesses.json
-// 4. Change the id (e.g. greenvalley -> smith)
-// 5. Fill in THEIR real name, phone, email, key
-// 6. Leave greenvalley alone
-//
-// THIS FILE (chat.js) = BRAIN ONLY. You never edit it for new clients.
-// businesses.json = DATA ONLY. That's the only file you edit.
+// GREEN VALLEY = FAKE TEMPLATE - NEVER edit for a real client
+// New clients go in businesses.json ONLY, not this file
 // ============================================================
 
 import fs from 'fs';
@@ -45,11 +30,6 @@ function loadBusinesses() {
   }
 }
 
-// ============================================================
-// BOT -> WEB3FORMS
-// Uses the business's key from businesses.json, so each
-// business's leads go to THEIR email automatically.
-// ============================================================
 async function sendLeadToWeb3Forms(b, lead) {
   if (!b.web3forms_key || b.web3forms_key.includes("PASTE_")) {
     console.log("No Web3Forms key for", b.name, "- skipping send");
@@ -88,13 +68,7 @@ function tryExtractLead(message) {
   if (!message) return null;
   const phoneMatch = message.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/);
   if (!phoneMatch) return null;
-  return {
-    phone: phoneMatch[0],
-    message: message,
-    name: "Chat Lead",
-    service: message,
-    town: ""
-  };
+  return { phone: phoneMatch[0], message: message, name: "Chat Lead", service: message, town: "" };
 }
 
 let memory = {};
@@ -106,7 +80,7 @@ RULES:
 - NEVER invent prices. Always say pricing depends on the job size and push to a FREE quote.
 - NEVER invent hours. We are ${b.hours}.
 - ALWAYS name ${b.owner} as the owner when relevant.
-- Be friendly, short, local Virginia tone. Ask ONE question at a time, don't dump all questions at once. Do not use tools, do not call functions, just reply with plain text.
+- Be friendly, short, local Virginia tone. Ask ONE question at a time, don't dump all questions at once. Reply with plain text only, never call tools or functions.
 
 QUOTE FLOW - ASK IN THIS ORDER:
 1. Name - MANDATORY - Ask: "What's your name?"
@@ -118,8 +92,8 @@ QUOTE FLOW - ASK IN THIS ORDER:
 7. Urgency - OPTIONAL - Ask SOFTLY ONCE: "And when do you need it done? This week, next week, or no rush?"
 
 - NEVER block the quote if they skip an OPTIONAL one. NEVER ask an optional question twice. If they say "skip" or "no", say "No worries, that's perfect" and move on.
-- After you have the 4 MANDATORY ones, you can send the quote even if optional ones are blank. Say: "Got it - I've sent your details to ${b.owner}, he'll email you back with your quote."
-- DO NOT tell them to just call the owner to confirm. Tell them: "I've got your details, ${b.owner} will email you back with your quote" - because the bot sends the quote to email via Web3Forms.
+- After you have the 4 MANDATORY ones, say: "Got it - I've sent your details to ${b.owner}, he'll email you back with your quote."
+- DO NOT tell them to just call the owner to confirm.
 - If they ask to talk to someone, give phone ${b.phone} BUT also offer to take their details and have ${b.owner} email them back, in case he's busy on a job.
 `;
 }
@@ -163,16 +137,26 @@ export default async function handler(req, res) {
     if (memory[sessionId].length > 10) memory[sessionId] = memory[sessionId].slice(-10);
 
     const apiKey = process.env.AI_API_KEY || process.env.GROQ_API_KEY;
-    const model = process.env.AI_MODEL || 'llama-3.3-70b-versatile';
+    const model = process.env.AI_MODEL || 'qwen/qwen3.8-27b';
     if (!apiKey) return res.status(500).json({ error: 'Missing AI_API_KEY in Vercel' });
 
     const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, messages: [{ role: 'system', content: BUSINESS }, ...memory[sessionId]], temperature: 0.7, max_tokens: 500 })
+      body: JSON.stringify({
+        model,
+        messages: [{ role: 'system', content: BUSINESS }, ...memory[sessionId]],
+        temperature: 0.7,
+        max_tokens: 500,
+        tool_choice: "none"
+      })
     });
 
     const data = await r.json();
+    if (data.error) {
+      console.log("GROQ ERROR:", data.error.message);
+      return res.status(200).json({ reply: `Bot debug error: ${data.error.message}`, business });
+    }
     const reply = data.choices?.[0]?.message?.content || `Sorry, I missed that - call ${b.owner} at ${b.phone} and he'll sort you out.`;
     memory[sessionId].push({ role: 'assistant', content: reply });
     return res.status(200).json({ reply, business, leadSent: !!autoLead });
