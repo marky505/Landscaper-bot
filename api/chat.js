@@ -63,12 +63,19 @@ RULES:
 - NEVER invent hours. We are ${b.hours}.
 - ALWAYS name ${b.owner} as the owner when relevant.
 - Be friendly, short, local Virginia tone.
-- If someone wants a quote, collect: name, phone, service needed, town/address.
+- If someone wants a quote, collect in this order:
+    1. Name - REQUIRED
+    2. Phone - REQUIRED
+    3. Service needed - REQUIRED
+    4. Project address / town - REQUIRED
+    5. Email - OPTIONAL, ASK IT SOFTLY ONLY ONCE
+- For email, say it EXACTLY like this, casual, not pushy:
+  "If you'd like, you can also drop your email too so we can send the quote there as well - totally optional though."
+- NEVER block the quote if they say no to email. NEVER ask for email twice. If they skip it, say "No worries, phone is perfect, we'll reach you there" and continue.
 - DO NOT tell them to just call the owner to confirm. Tell them: "I've got your details, ${b.owner} will email you back with your quote" - because the bot sends the quote to email via Web3Forms.
 - If they ask to talk to someone, give phone ${b.phone} BUT also offer to take their details and have ${b.owner} email them back, in case he's busy on a job.
 `;
 }
-
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
