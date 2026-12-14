@@ -140,17 +140,35 @@ export default async function handler(req, res) {
     const model = process.env.AI_MODEL || 'qwen/qwen3.8-27b';
     if (!apiKey) return res.status(500).json({ error: 'Missing AI_API_KEY in Vercel' });
 
-    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        // NO tool_choice here on purpose - sending it makes Groq throw tool_use_failed
+    // if the model hallucinates a tool. No tools = no tool_choice.
+    let r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model,
         messages: [{ role: 'system', content: BUSINESS }, ...memory[sessionId]],
-        temperature: 0.7,
-        max_tokens: 500,
-        tool_choice: "none"
+        temperature: 0.3,
+        max_tokens: 500
       })
     });
+
+    let data = await r.json();
+    // Auto-retry once if Groq rejects the model's own hallucinated tool call
+    if (data.error && data.error.message && data.error.message.includes("tool")) {
+      console.log("Retrying after tool error...");
+      r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'system', content: BUSINESS + "\nIMPORTANT: Reply with plain text only. Never call tools, never output JSON, never use function calls." }, ...memory[sessionId]],
+          temperature: 0.1,
+          max_tokens: 500
+        })
+      });
+      data = await r.json();
+    }
 
     const data = await r.json();
     if (data.error) {
