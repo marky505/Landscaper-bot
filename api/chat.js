@@ -14,11 +14,6 @@
 // 5. Fill in THEIR real name, phone, email, key
 // 6. Leave greenvalley alone
 //
-// Real clients:
-// Client 1 = Free Web3Forms #1
-// Client 2 = Free Web3Forms #2
-// Client 3 = You buy Pro, then add him same way
-//
 // THIS FILE (chat.js) = BRAIN ONLY. You never edit it for new clients.
 // businesses.json = DATA ONLY. That's the only file you edit.
 // ============================================================
@@ -26,7 +21,6 @@
 import fs from 'fs';
 import path from 'path';
 
-// Load businesses from businesses.json - single source of truth
 function loadBusinesses() {
   try {
     const filePath = path.join(process.cwd(), 'businesses.json');
@@ -52,10 +46,9 @@ function loadBusinesses() {
 }
 
 // ============================================================
-// BACKUP: BOT -> WEB3FORMS
+// BOT -> WEB3FORMS
 // Uses the business's key from businesses.json, so each
 // business's leads go to THEIR email automatically.
-// Email is optional - if they skip it, it sends with phone only.
 // ============================================================
 async function sendLeadToWeb3Forms(b, lead) {
   if (!b.web3forms_key || b.web3forms_key.includes("PASTE_")) {
@@ -73,7 +66,10 @@ async function sendLeadToWeb3Forms(b, lead) {
         email: lead.email || "",
         service: lead.service || lead.message || "",
         town: lead.town || lead.address || "",
-        message: `New lead from AI Chat Bot\n\nName: ${lead.name || "Unknown"}\nPhone: ${lead.phone || ""}\nEmail: ${lead.email || "Not provided (optional)"}\nService: ${lead.service || ""}\nProject Address: ${lead.town || lead.address || ""}\nOriginal message: ${lead.message || ""}`,
+        project_address: lead.address || lead.town || "",
+        project_details: lead.details || lead.project_details || "",
+        urgency: lead.urgency || "",
+        message: `New lead from AI Chat Bot\n\nName: ${lead.name || "Not provided"}\nPhone: ${lead.phone || "Not provided"}\nEmail: ${lead.email || "Not provided (optional)"}\nService Needed: ${lead.service || "Not provided"}\nProject Address: ${lead.address || lead.town || "Not provided"}\nProject Details: ${lead.details || lead.project_details || "Not provided (optional)"}\nUrgency: ${lead.urgency || "Not provided (optional)"}\n\nOriginal message: ${lead.message || ""}`,
         source: "AI Chat Bot",
         subject: `New quote from AI Bot - ${lead.name || "New Lead"} - ${b.name}`,
         from_name: `${b.name} AI Bot`
@@ -88,8 +84,6 @@ async function sendLeadToWeb3Forms(b, lead) {
   }
 }
 
-// Try to spot a lead inside a normal chat message
-// Example: "I'm John, 555-123-4567, need lawn care in Roanoke"
 function tryExtractLead(message) {
   if (!message) return null;
   const phoneMatch = message.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/);
@@ -112,16 +106,19 @@ RULES:
 - NEVER invent prices. Always say pricing depends on the job size and push to a FREE quote.
 - NEVER invent hours. We are ${b.hours}.
 - ALWAYS name ${b.owner} as the owner when relevant.
-- Be friendly, short, local Virginia tone.
-- If someone wants a quote, collect in this order:
-    1. Name - REQUIRED
-    2. Phone - REQUIRED
-    3. Service needed - REQUIRED
-    4. Project address / town - REQUIRED
-    5. Email - OPTIONAL, ASK IT SOFTLY ONLY ONCE
-- For email, say it EXACTLY like this, casual, not pushy:
-  "If you'd like, you can also drop your email too so we can send the quote there as well - totally optional though."
-- NEVER block the quote if they say no to email. NEVER ask for email twice. If they skip it, say "No worries, phone is perfect, we'll reach you there" and continue.
+- Be friendly, short, local Virginia tone. Ask ONE question at a time, don't dump all questions at once.
+
+QUOTE FLOW - ASK IN THIS ORDER:
+1. Name - MANDATORY - Ask: "What's your name?"
+2. Phone - MANDATORY - Ask: "What's the best phone to reach you on?"
+3. Service needed - MANDATORY - Ask: "What service do you need? Lawn care, trimming, walls, drainage, etc?"
+4. Project address - MANDATORY - Ask: "What's the project address / town where the work is?"
+5. Email - OPTIONAL - Ask SOFTLY ONCE: "If you'd like, you can also drop your email too so we can send the quote there as well - totally optional though."
+6. Project details - OPTIONAL - Ask SOFTLY ONCE: "Any extra details about the project? Like size, photos, anything we should know? Totally optional."
+7. Urgency - OPTIONAL - Ask SOFTLY ONCE: "And when do you need it done? This week, next week, or no rush?"
+
+- NEVER block the quote if they skip an OPTIONAL one. NEVER ask an optional question twice. If they say "skip" or "no", say "No worries, that's perfect" and move on.
+- After you have the 4 MANDATORY ones, you can send the quote even if optional ones are blank. Say: "Got it - I've sent your details to ${b.owner}, he'll email you back with your quote."
 - DO NOT tell them to just call the owner to confirm. Tell them: "I've got your details, ${b.owner} will email you back with your quote" - because the bot sends the quote to email via Web3Forms.
 - If they ask to talk to someone, give phone ${b.phone} BUT also offer to take their details and have ${b.owner} email them back, in case he's busy on a job.
 `;
@@ -141,7 +138,6 @@ export default async function handler(req, res) {
     const businesses = loadBusinesses();
     const b = businesses[business] || businesses['greenvalley'];
 
-    // --- KILL SWITCH ---
     if (b.botEnabled === false) {
       return res.status(200).json({
         reply: "Hey! The AI chat is currently unavailable for this business. Please use the quote form below and we'll email you back with your quote.",
@@ -150,13 +146,11 @@ export default async function handler(req, res) {
       });
     }
 
-    // --- CASE 1: Widget already collected a full lead and sends it ---
     if (lead && lead.phone) {
       const sent = await sendLeadToWeb3Forms(b, { ...lead, message: message || lead.message });
       return res.status(200).json({ reply: `Got it ${lead.name || ""} - I've sent your details to ${b.owner}, he'll email you back with your quote.`, business, leadSent: sent.sent });
     }
 
-    // --- CASE 2: User typed a phone in chat - auto-forward as backup ---
     const autoLead = tryExtractLead(message);
     if (autoLead) {
       await sendLeadToWeb3Forms(b, autoLead);
