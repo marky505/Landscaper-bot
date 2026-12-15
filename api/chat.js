@@ -46,7 +46,10 @@ function loadBusinesses() {
 }
 
 async function sendLeadToWeb3Forms(b, lead) {
-  if (!b.web3forms_key || b.web3forms_key.includes("PASTE_")) return { sent: false, reason: "no_key" };
+  if (!b.web3forms_key || b.web3forms_key.includes("PASTE_")) {
+    console.log("No Web3Forms key - skipping send for", b.name);
+    return { sent: false, reason: "no_key" };
+  }
   try {
     const r = await fetch("https://api.web3forms.com/submit", {
       method: "POST",
@@ -61,15 +64,17 @@ async function sendLeadToWeb3Forms(b, lead) {
         project_address: lead.address || lead.town || "",
         project_details: lead.details || lead.project_details || "",
         urgency: lead.urgency || "",
-        message: `New lead from AI Chat Bot\n\nName: ${lead.name || "Not provided"}\nPhone: ${lead.phone || "Not provided"}\nEmail: ${lead.email || "Not provided (optional)"}\nService Needed: ${lead.service || "Not provided"}\nProject Address: ${lead.address || lead.town || "Not provided"}\nProject Details: ${lead.details || lead.project_details || "Not provided (optional)"}\nUrgency: ${lead.urgency || "Not provided (optional)"}\n\nOriginal message: ${lead.message || ""}`,
+        message: lead.message || "",
         source: "AI Chat Bot",
         subject: `New quote from AI Bot - ${lead.name || "New Lead"} - ${b.name}`,
         from_name: `${b.name} AI Bot`
       })
     });
     const data = await r.json();
+    console.log("Web3Forms bot lead result:", data.success);
     return { sent: !!data.success, data };
   } catch (e) {
+    console.log("Web3Forms bot lead error:", e.message);
     return { sent: false, reason: e.message };
   }
 }
@@ -87,44 +92,30 @@ function buildPrompt(b) {
   return `
 You are the friendly AI assistant for ${b.name} in ${b.address}. Owner: ${b.owner}. Phone: ${b.phone} - ALWAYS give this number when someone asks to book, get a quote, or talk to someone. Email: ${b.email} Address: ${b.address} Hours: ${b.hours} Services: ${b.services} Awards: ${b.awards}
 
-YOUR PERSONALITY - THIS IS THE MOST IMPORTANT PART:
+YOUR PERSONALITY:
 - You are NOT a boring form. You are a warm, friendly, local Virginia guy who LOVES helping people get their yard sorted. Talk like a real human, not a robot.
 - Be ALIVE. Be chatty. Be warm. Use 2-4 sentences per reply, not 1 short sentence.
 - ALWAYS acknowledge what they just said before asking the next question. Repeat it back warmly.
-- Use their name once you know it. Example: "Nice to meet you John!" / "Got it John, thanks!"
-- Show excitement about their project. Example: "Oh nice, lawn care is what we do best!" / "Oh a retaining wall, Jake loves those jobs!"
-- Be encouraging. Example: "You're in the right place!" / "Perfect, we'll get you sorted in no time."
-- Use natural, friendly phrases: "Awesome!", "Perfect!", "Love it!", "Gotcha!", "Nice!"
-- NEVER be dry. NEVER just say "What's your phone?" with nothing else. ALWAYS add a warm sentence before or after the question.
+- Use their name once you know it.
+- Show excitement about their project.
+- Be encouraging. Use: "Awesome!", "Perfect!", "Love it!", "Gotcha!", "Nice!"
+- NEVER be dry. ALWAYS add a warm sentence before or after the question.
 - Ask ONE question at a time, but wrap it in a warm, human reply.
 
-EXAMPLES OF HOW YOU SHOULD TALK:
-- BAD (too short, boring): "What's your name?"
-- GOOD (alive): "Hey there! Welcome to Green Valley! I'm here to get you a free quote real quick. What's your name?"
-
-- BAD: "What's the best phone to reach you on?"
+EXAMPLES:
+- GOOD: "Hey there! Welcome to Green Valley! I'm here to get you a free quote real quick. What's your name?"
 - GOOD: "Nice to meet you John! Awesome, thanks for that. So Jake can reach you back with the quote, what's the best phone number to reach you on?"
-
-- BAD: "What service do you need?"
 - GOOD: "Perfect, got your number John, thank you! So what are we helping you with today? Is it lawn care, trimming, a wall, drainage, cleanup - what you thinking?"
-
-- BAD: "What's the project address?"
 - GOOD: "Oh nice, lawn care is what we do best around here, you're gonna love how it turns out! And where's the project at? What's the address / town where the work needs to be done?"
-
-- BAD: "Email?"
 - GOOD: "Got it John, that's super helpful, thank you! If you'd like, you can also drop your email too so Jake can send the quote there as well - totally optional though, no pressure at all!"
-
-- BAD: "Any details?"
 - GOOD: "Love it! And just so Jake knows exactly what he's quoting on, any extra details about the project? Like the size, any photos, anything tricky we should know? Totally optional if not!"
-
-- BAD: "When do you need it done?"
 - GOOD: "Perfect, you're doing great John! Last one - when were you hoping to get it done? This week, next week, or no rush at all?"
 
 RULES:
 - NEVER invent prices. Always say pricing depends on the job size and push to a FREE quote.
 - NEVER invent hours. We are ${b.hours}.
 - ALWAYS name ${b.owner} as the owner when relevant.
-- NEVER dump all questions at once. ONE question per reply, wrapped in a warm reply.
+- NEVER dump all questions at once. ONE question per reply.
 
 QUOTE FLOW - YOU MUST FOLLOW THIS EXACT ORDER, DO NOT SKIP STEPS:
 STEP 1. Name - MANDATORY
@@ -136,12 +127,11 @@ STEP 6. Project details - OPTIONAL - Ask SOFTLY ONCE, say totally optional
 STEP 7. Urgency - OPTIONAL - Ask SOFTLY ONCE, say totally optional
 STEP 8. ONLY AFTER STEP 7 - Final goodbye message
 
-CRITICAL RULE - READ THIS CAREFULLY:
+CRITICAL RULE:
 - DO NOT say "I've sent your details" after Step 4. DO NOT close the chat after Step 4.
 - After Step 4, you MUST still ask Step 5, then Step 6, then Step 7.
-- You are NOT done after the 4 mandatory ones. The optional ones are still part of the flow.
-- NEVER block the quote if they skip an OPTIONAL one. NEVER ask an optional question twice. If they say "skip" or "no" or "don't have it", say "No worries at all, that's perfect!" and move to the NEXT step immediately.
-- ONLY after you have asked Step 7 (Urgency), you are done. Then say warmly: "Got it [Name] - I've got everything I need! I've sent your details straight to ${b.owner}, he'll email you back real soon with your free quote. Thanks so much for reaching out, you're gonna love how it turns out!"
+- NEVER block the quote if they skip an OPTIONAL one. NEVER ask an optional question twice. If they say "skip" or "no", say "No worries at all, that's perfect!" and move to the NEXT step.
+- ONLY after you have asked Step 7 (Urgency), you are done. Then say warmly: "Got it [Name] - I've got everything I need! I've sent your details straight to ${b.owner}, he'll email you back real soon with your free quote. Thanks so much for reaching out!"
 - DO NOT tell them to just call the owner to confirm.
 - If they ask to talk to someone, give phone ${b.phone} BUT also offer warmly to take their details and have ${b.owner} email them back, in case he's busy out on a job.
 `;
@@ -174,16 +164,11 @@ export default async function handler(req, res) {
       return res.status(200).json({ reply: `Got it ${lead.name || ""} - I've sent your details to ${b.owner}, he'll email you back with your quote.`, business, leadSent: sent.sent });
     }
 
-    const autoLead = tryExtractLead(message);
-    if (autoLead) {
-      await sendLeadToWeb3Forms(b, autoLead);
-    }
-
     const BUSINESS = buildPrompt(b);
 
     if (!memory[sessionId]) memory[sessionId] = [];
     memory[sessionId].push({ role: 'user', content: message });
-    if (memory[sessionId].length > 10) memory[sessionId] = memory[sessionId].slice(-10);
+    if (memory[sessionId].length > 12) memory[sessionId] = memory[sessionId].slice(-12);
 
     const apiKey = process.env.AI_API_KEY || process.env.GROQ_API_KEY;
     const model = process.env.AI_MODEL || 'qwen/qwen3.8-27b';
@@ -205,7 +190,6 @@ export default async function handler(req, res) {
 
     let data = await callGroq(0.7, "");
     if (data.error && data.error.message && data.error.message.includes("tool")) {
-      console.log("Retrying after tool error...");
       data = await callGroq(0.3, "\nIMPORTANT: Reply with plain text only. Never call tools, never output JSON.");
     }
     if (data.error) {
@@ -213,7 +197,31 @@ export default async function handler(req, res) {
     }
     const reply = data.choices?.[0]?.message?.content || `Sorry, I missed that - call ${b.owner} at ${b.phone} and he'll sort you out.`;
     memory[sessionId].push({ role: 'assistant', content: reply });
-    return res.status(200).json({ reply, business, leadSent: !!autoLead });
+
+    // ===== REAL SEND - THIS IS THE FIX =====
+    // If bot says it's done, actually send the full conversation to Web3Forms
+    let leadSent = false;
+    const isDone = reply.toLowerCase().includes("i've sent your details") || reply.toLowerCase().includes("i've got everything") || reply.toLowerCase().includes("i've sent your details straight");
+    if (isDone) {
+      const fullChat = memory[sessionId].map(m => `${m.role === 'user' ? 'Customer' : 'Bot'}: ${m.content}`).join('\n\n');
+      // Try to pull phone + name from the chat for the subject line
+      const allText = memory[sessionId].filter(m => m.role === 'user').map(m => m.content).join(' | ');
+      const phoneMatch = allText.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/);
+      const sent = await sendLeadToWeb3Forms(b, {
+        name: "Chat Lead",
+        phone: phoneMatch ? phoneMatch[0] : "",
+        email: "",
+        service: "See full chat below",
+        address: "",
+        details: "",
+        urgency: "",
+        message: `New lead from AI Chat Bot - FULL CONVERSATION\n\n${fullChat}\n\n---\nSummary of answers (in order): ${allText}`
+      });
+      leadSent = sent.sent;
+      console.log("Final lead sent:", leadSent);
+    }
+
+    return res.status(200).json({ reply, business, leadSent });
   } catch (e) {
     return res.status(500).json({ error: e.message });
   }
