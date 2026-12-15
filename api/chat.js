@@ -1,6 +1,21 @@
 // ============================================================
-// GREEN VALLEY = FAKE TEMPLATE - NEVER edit for a real client
-// New clients go in businesses.json ONLY, not this file
+// ⚠️ READ THIS FIRST
+// ============================================================
+// GREEN VALLEY = FAKE TEMPLATE BUSINESS
+// It is NOT a real client. It is the demo you show to every
+// new landscaper.
+//
+// RULE: NEVER edit greenvalley for a real client.
+// To add a new real client:
+// 1. Open businesses.json (NOT this file)
+// 2. COPY the whole greenvalley block in businesses.json
+// 3. PASTE it underneath in businesses.json
+// 4. Change the id (e.g. greenvalley -> smith)
+// 5. Fill in THEIR real name, phone, email, key
+// 6. Leave greenvalley alone
+//
+// THIS FILE (chat.js) = BRAIN ONLY. You never edit it for new clients.
+// businesses.json = DATA ONLY. That's the only file you edit.
 // ============================================================
 
 import fs from 'fs';
@@ -31,10 +46,7 @@ function loadBusinesses() {
 }
 
 async function sendLeadToWeb3Forms(b, lead) {
-  if (!b.web3forms_key || b.web3forms_key.includes("PASTE_")) {
-    console.log("No Web3Forms key for", b.name, "- skipping send");
-    return { sent: false, reason: "no_key" };
-  }
+  if (!b.web3forms_key || b.web3forms_key.includes("PASTE_")) return { sent: false, reason: "no_key" };
   try {
     const r = await fetch("https://api.web3forms.com/submit", {
       method: "POST",
@@ -56,10 +68,8 @@ async function sendLeadToWeb3Forms(b, lead) {
       })
     });
     const data = await r.json();
-    console.log("Web3Forms bot lead result:", data.success);
     return { sent: !!data.success, data };
   } catch (e) {
-    console.log("Web3Forms bot lead error:", e.message);
     return { sent: false, reason: e.message };
   }
 }
@@ -80,7 +90,7 @@ RULES:
 - NEVER invent prices. Always say pricing depends on the job size and push to a FREE quote.
 - NEVER invent hours. We are ${b.hours}.
 - ALWAYS name ${b.owner} as the owner when relevant.
-- Be friendly, short, local Virginia tone. Ask ONE question at a time, don't dump all questions at once. Reply with plain text only, never call tools or functions.
+- Be friendly, short, local Virginia tone. Ask ONE question at a time, don't dump all questions at once. Reply with plain text only.
 
 QUOTE FLOW - ASK IN THIS ORDER:
 1. Name - MANDATORY - Ask: "What's your name?"
@@ -103,7 +113,7 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method === 'GET') return res.status(200).json({ message: "Multi-business bot is live. Use POST with { message, business, sessionId }." });
+  if (req.method === 'GET') return res.status(200).json({ message: "Multi-business bot is live." });
 
   try {
     const { message, sessionId = 'default', business = 'greenvalley', lead } = req.body || {};
@@ -140,39 +150,26 @@ export default async function handler(req, res) {
     const model = process.env.AI_MODEL || 'qwen/qwen3.8-27b';
     if (!apiKey) return res.status(500).json({ error: 'Missing AI_API_KEY in Vercel' });
 
-        // NO tool_choice here on purpose - sending it makes Groq throw tool_use_failed
-    // if the model hallucinates a tool. No tools = no tool_choice.
-    let r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: 'system', content: BUSINESS }, ...memory[sessionId]],
-        temperature: 0.3,
-        max_tokens: 500
-      })
-    });
-
-    let data = await r.json();
-    // Auto-retry once if Groq rejects the model's own hallucinated tool call
-    if (data.error && data.error.message && data.error.message.includes("tool")) {
-      console.log("Retrying after tool error...");
-      r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    async function callGroq(temp, extraPrompt) {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model,
-          messages: [{ role: 'system', content: BUSINESS + "\nIMPORTANT: Reply with plain text only. Never call tools, never output JSON, never use function calls." }, ...memory[sessionId]],
-          temperature: 0.1,
+          messages: [{ role: 'system', content: BUSINESS + (extraPrompt || "") }, ...memory[sessionId]],
+          temperature: temp,
           max_tokens: 500
         })
       });
-      data = await r.json();
+      return await r.json();
     }
 
-    const data = await r.json();
+    let data = await callGroq(0.3, "");
+    if (data.error && data.error.message && data.error.message.includes("tool")) {
+      console.log("Retrying after tool error...");
+      data = await callGroq(0.1, "\nIMPORTANT: Reply with plain text only. Never call tools, never output JSON.");
+    }
     if (data.error) {
-      console.log("GROQ ERROR:", data.error.message);
       return res.status(200).json({ reply: `Bot debug error: ${data.error.message}`, business });
     }
     const reply = data.choices?.[0]?.message?.content || `Sorry, I missed that - call ${b.owner} at ${b.phone} and he'll sort you out.`;
