@@ -164,7 +164,15 @@ export default async function handler(req, res) {
     if (!message && !lead) return res.status(400).json({ error: 'No message' });
 
     const businesses = loadBusinesses();
-    const b = businesses[business] || businesses['greenvalley'];
+    const b = businesses[business];
+if (!b) {
+  return res.status(200).json({
+    reply: "Hey! The chat is being set up for this business right now. Please use the quote form below and we'll email you back with your quote.",
+    business,
+    botEnabled: false,
+    error: `Business key "${business}" not found in businesses.json`
+  });
+}
 
     if (b.botEnabled === false) {
       return res.status(200).json({
