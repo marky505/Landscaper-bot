@@ -187,23 +187,29 @@ export default async function handler(req, res) {
     memory[sessionId].push({ role: 'assistant', content: reply });
     let leadSent = false;
     const isDone = reply.toLowerCase().includes("i've sent your details") || reply.toLowerCase().includes("i've got everything");
-    if (isDone) {
-      const fullChat = memory[sessionId].map(m => `${m.role === 'user' ? 'Customer' : 'Bot'}: ${m.content}`).join('\n\n');
-      const allText = memory[sessionId].filter(m => m.role === 'user').map(m => m.content).join(' | ');
-      const phoneMatch = allText.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/);
-      const sent = await sendLeadToWeb3Forms(b, {
-        name: "Chat Lead",
-        phone: phoneMatch ? phoneMatch[0] : "",
-        email: "",
-        service: "See full chat below",
-        address: "",
-        details: "",
-        urgency: "",
-        message: `New lead from AI Chat Bot - FULL CONVERSATION\n\n${fullChat}\n\n---\nSummary of answers (in order): ${allText}`
-      });
-      leadSent = sent.sent;
-      console.log("Final lead sent:", leadSent);
-    }
+  if (isDone) {
+  const fullChat = memory[sessionId].map(m => `${m.role === 'user' ? 'Customer' : 'Bot'}: ${m.content}`).join('\n\n');
+  const allText = memory[sessionId].filter(m => m.role === 'user').map(m => m.content).join(' | ');
+  const phoneMatch = allText.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/);
+  const emailMatch = allText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+
+  // Get name - it's the 2nd user message usually (after service)
+  const userMsgs = memory[sessionId].filter(m => m.role === 'user').map(m => m.content);
+  const leadName = userMsgs[1] || "Chat Lead";
+
+  const sent = await sendLeadToWeb3Forms(b, {
+    name: leadName,
+    phone: phoneMatch ? phoneMatch[0] : "",
+    email: emailMatch ? emailMatch[0] : b.email, // <-- fallback to business email if none, never empty
+    service: "See full chat below",
+    address: "",
+    details: "",
+    urgency: "",
+    message: `New lead from AI Chat Bot - FULL CONVERSATION\n\n${fullChat}\n\n---\nSummary of answers (in order): ${allText}`
+  });
+  leadSent = sent.sent;
+  console.log("Final lead sent:", leadSent);
+}
     return res.status(200).json({ reply, business, leadSent });
   } catch (e) {
     return res.status(500).json({ error: e.message });
