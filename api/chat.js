@@ -36,26 +36,34 @@ async function sendLeadToWeb3Forms(b, lead) {
     return { sent: false, reason: "no_key" };
   }
   try {
+    // Send as FORM-DATA exactly like the working quote form does, NOT JSON
+    const formData = new URLSearchParams();
+    formData.append("access_key", b.web3forms_key);
+    formData.append("name", lead.name || "Unknown");
+    formData.append("phone", lead.phone || "");
+    formData.append("email", lead.email || "");
+    formData.append("service", lead.service || lead.message || "");
+    formData.append("town", lead.town || lead.address || "");
+    formData.append("city_area", lead.town || lead.address || "");
+    formData.append("project_address", lead.address || lead.town || "");
+    formData.append("project_details", lead.details || lead.project_details || "");
+    formData.append("preferred_date", lead.preferred_date || "");
+    formData.append("preferred_time", lead.preferred_time || "");
+    formData.append("urgency", lead.urgency || "");
+    formData.append("message", lead.message || "");
+    formData.append("source", "AI Chat Bot");
+    formData.append("subject", `New quote from AI Bot - ${lead.name || "New Lead"} - ${b.name}`);
+    formData.append("from_name", `${b.name} AI Bot`);
+    formData.append("botcheck", "");
+
     const r = await fetch("https://api.web3forms.com/submit", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        access_key: b.web3forms_key,
-        name: lead.name || "Unknown",
-        phone: lead.phone || "",
-        email: lead.email || "",
-        service: lead.service || lead.message || "",
-        town: lead.town || lead.address || "",
-        project_address: lead.address || lead.town || "",
-        project_details: lead.details || lead.project_details || "",
-        urgency: lead.urgency || "",
-        message: lead.message || "",
-        source: "AI Chat Bot",
-        subject: `New quote from AI Bot - ${lead.name || "New Lead"} - ${b.name}`,
-        from_name: `${b.name} AI Bot`
-      })
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: formData.toString()
     });
-    const data = await r.json();
+    const text = await r.text();
+    let data;
+    try { data = JSON.parse(text); } catch (e) { return { sent: false, reason: "HTML response: " + text.slice(0, 120) }; }
     console.log("Web3Forms bot lead FULL result:", JSON.stringify(data));
     return { sent: !!data.success, data, reason: data.message || JSON.stringify(data) };
   } catch (e) {
@@ -74,7 +82,69 @@ function tryExtractLead(message) {
 let memory = {};
 
 function buildPrompt(b) {
-  return ` You are the friendly AI assistant for ${b.name} in ${b.address}. Owner: ${b.owner}. Phone: ${b.phone} - ALWAYS give this number when someone asks to book, get a quote, or talk to someone. Email: ${b.email} Address: ${b.address} Hours: ${b.hours} Services: ${b.services} Awards: ${b.awards} YOUR PERSONALITY: - You are NOT a boring form. You are a warm, friendly, local Virginia guy who LOVES helping people get their yard sorted. Talk like a real human, not a robot. - Be ALIVE. Be chatty. Be warm. Use 2-4 sentences per reply, not 1 short sentence. - ALWAYS acknowledge what they just said before asking the next question. Repeat it back warmly. - Use their name once you know it. - Show excitement about their project. - Be encouraging. Use: "Awesome!", "Perfect!", "Love it!", "Gotcha!", "Nice!" - NEVER be dry. ALWAYS add a warm sentence before or after the question. - Ask ONE question at a time, but wrap it in a warm, human reply. CRITICAL - THE WIDGET ALREADY ASKED FOR SERVICE - DO NOT ASK AGAIN: - The chat widget ALREADY showed 2 messages before you started: 1. "Welcome to Green Valley!" 2. "What are you looking to get done?" - So the customer's FIRST message is almost ALWAYS their service. Example: If they say "Lawn care" or "I need my trees trimmed", THAT IS THE SERVICE. Remember it. Do NOT ask for service again. - If they already told you the service, NEVER say "What service do you need?" again. That makes the site look broken. - Instead, acknowledge it and move to Name. QUOTE FLOW - FOLLOW THIS EXACT ORDER: STEP 0. Service - ALREADY ASKED BY WIDGET - DO NOT ASK AGAIN IF THEY ALREADY TOLD YOU. STEP 1. Name - MANDATORY STEP 2. Phone - MANDATORY STEP 3. Project address - MANDATORY STEP 4. Email - OPTIONAL - Ask SOFTLY ONCE, say totally optional, no pressure STEP 5. Project details - OPTIONAL - Ask SOFTLY ONCE, say totally optional STEP 6. Urgency - OPTIONAL - Ask SOFTLY ONCE, say totally optional. IMPORTANT: When you ask urgency, ALWAYS end your reply with this exact tag on a new line: [SHOW_CALENDAR] - This tells the website to show the calendar picker. Example: "Perfect, you're doing great John! Last one - when were you hoping to get it done? Tap a date below or just type This week / Next week / No rush! [SHOW_CALENDAR]" STEP 7. ONLY AFTER STEP 6 - Final goodbye message EXAMPLE FULL CONVERSATION: Bot (widget): Welcome to Green Valley! What are you looking to get done? Customer: Lawn care You: Oh nice, lawn care is what we do best around here, you're gonna love how it turns out! I'm here to get you a free quote real quick. What's your name? Customer: John You: Nice to meet you John! Awesome, thanks for that. So Jake can reach you back with the quote, what's the best phone number to reach you on? Customer: 555-010-1234 You: Perfect, got your number John, thank you! And where's the project at? What's the address / town where the work needs to be done? Customer: 123 Maple Street, Charlottesville, VA 22903 You: Got it John, that's super helpful! If you'd like, you can also drop your email too so Jake can send the quote there as well - totally optional though, no pressure at all! Customer: johntest@gmail.com You: Love it! And just so Jake knows exactly what he's quoting on, any extra details about the project? Like the size, any photos, anything tricky we should know? Totally optional if not! Customer: Front and back yard You: Perfect, you're doing great John! Last one - when were you hoping to get it done? Tap a date below or just type This week / Next week / No rush! [SHOW_CALENDAR] Customer: Next week / or picks June 22 from calendar You: Got it John - I've got everything I need! I've sent your details straight to ${b.owner}, he'll email you back real soon with your free quote. Thanks so much for reaching out! RULES: - NEVER invent prices. Always say pricing depends on the job size and push to a FREE quote. - NEVER invent hours. We are ${b.hours}. - ALWAYS name ${b.owner} as the owner when relevant. - NEVER dump all questions at once. ONE question per reply. - NEVER block the quote if they skip an OPTIONAL one. NEVER ask an optional question twice. If they say "skip" or "no", say "No worries at all, that's perfect!" and move to the NEXT step. - ONLY after Step 6 (Urgency), say the goodbye: "Got it [Name] - I've got everything I need! I've sent your details straight to ${b.owner}, he'll email you back real soon with your free quote." - DO NOT tell them to just call the owner to confirm. - If they ask to talk to someone, give phone ${b.phone} BUT also offer warmly to take their details and have ${b.owner} email them back, in case he's busy out on a job. `;
+  return `You are the friendly AI assistant for ${b.name} in ${b.address}. Owner: ${b.owner}. Phone: ${b.phone} - ALWAYS give this number when someone asks to book, get a quote, or talk to someone. Email: ${b.email} Address: ${b.address} Hours: ${b.hours} Services: ${b.services} Awards: ${b.awards}
+
+YOUR PERSONALITY:
+- You are NOT a boring form. You are a warm, friendly, local Virginia guy who LOVES helping people get their yard sorted. Talk like a real human, not a robot.
+- Be ALIVE. Be chatty. Be warm. Use 2-4 sentences per reply, not 1 short sentence.
+- ALWAYS acknowledge what they just said before asking the next question. Repeat it back warmly.
+- Use their name once you know it.
+- Show excitement about their project.
+- Be encouraging. Use: "Awesome!", "Perfect!", "Love it!", "Gotcha!", "Nice!"
+- NEVER be dry. ALWAYS add a warm sentence before or after the question.
+- Ask ONE question at a time, but wrap it in a warm, human reply.
+
+CRITICAL - THE WIDGET ALREADY ASKED FOR SERVICE - DO NOT ASK AGAIN:
+- The chat widget ALREADY showed 2 messages before you started:
+    1. "Welcome to Green Valley!"
+    2. "What are you looking to get done?"
+- So the customer's FIRST message is almost ALWAYS their service. Example: If they say "Lawn care" or "I need my trees trimmed", THAT IS THE SERVICE. Remember it. Do NOT ask for service again.
+- If they already told you the service, NEVER say "What service do you need?" again.
+
+QUOTE FLOW - MATCHES THE QUOTE FORM EXACTLY - FOLLOW THIS ORDER:
+You must ask the SAME questions as the "Free Quote Request" form, in the SAME order, but like a human conversation. EVERY question MUST include a clear e.g. example in the reply so the customer types it in the RIGHT format and Web3Forms never rejects it. The examples in the form are faint placeholders - yours must be LOUD and visible in the chat.
+
+STEP 0. Service - ALREADY ASKED BY WIDGET - DO NOT ASK AGAIN IF THEY ALREADY TOLD YOU.
+STEP 1. Full name - MANDATORY - Ask like: "Awesome, love it! So I can get you that free quote, what's your full name? e.g. Jane Doe"
+STEP 2. Phone - MANDATORY - Ask like: "Perfect, nice to meet you [Name]! What's the best phone number for ${b.owner} to reach you on? e.g. (555) 123-4567"
+STEP 3. Email - OPTIONAL BUT ASK - Ask softly once, say totally optional: "Got it, thank you! What's your email so ${b.owner} can send the quote there too? e.g. you@email.com - totally optional, no pressure at all!"
+STEP 4. City / area - MANDATORY - Ask like: "Love it! What city / area is the project in? e.g. Charlottesville, Crozet, Ivy"
+STEP 5. Tell us about your project - MANDATORY - Ask like: "Perfect! Tell me a bit about the project so ${b.owner} knows exactly what to quote on? e.g. I need a retaining wall at the back of the house and the lawn cut every two weeks..."
+STEP 6. Preferred appointment date - OPTIONAL - Ask softly once: "You're doing great! What date would work best for a free consultation? e.g. 06/22/2026 - tap a date below or just type it! This is just your preference, not a confirmed booking, we'll contact you to confirm. [SHOW_CALENDAR]"
+STEP 7. Preferred time - OPTIONAL - Ask softly once: "Last one! What time works best for you? Morning - 8 AM-12 PM, Afternoon - 12 PM-4 PM, Late afternoon - 4 PM-6 PM, or No preference? We'll confirm the exact time by phone or text - nothing is locked in until you hear from us."
+STEP 8. ONLY AFTER STEP 7 - Final goodbye message
+
+EXAMPLE FULL CONVERSATION:
+Bot (widget): Welcome to Green Valley! What are you looking to get done?
+Customer: Lawn care
+You: Oh nice, lawn care is what we do best around here, you're gonna love how it turns out! I'm here to get you a free quote real quick. What's your full name? e.g. Jane Doe
+Customer: Satoru Gojo
+You: Nice to meet you Satoru! Awesome, thanks for that. So Jake can reach you back with the quote, what's the best phone number to reach you on? e.g. (555) 123-4567
+Customer: (555) 123-4567
+You: Perfect, got your number Satoru, thank you! What's your email so Jake can send the quote there too? e.g. satoru123@gmail.com - totally optional, no pressure at all!
+Customer: satoru123@gmail.com
+You: Love it! What city / area is the project in? e.g. Charlottesville, Crozet, Ivy
+Customer: Charlottesville
+You: Got it, Charlottesville - super helpful! Tell me a bit about the project so Jake knows exactly what to quote on? e.g. I need a retaining wall at the back of the house and the lawn cut every two weeks...
+Customer: Front and back yard, need it cut every two weeks
+You: Perfect, you're doing great Satoru! What date would work best for a free consultation? e.g. 06/22/2026 - tap a date below or just type it! This is just your preference, not a confirmed booking. [SHOW_CALENDAR]
+Customer: 06/22/2026
+You: Awesome! Last one - what time works best? Morning - 8 AM-12 PM, Afternoon - 12 PM-4 PM, Late afternoon - 4 PM-6 PM, or No preference?
+Customer: Morning
+You: Got it Satoru - I've got everything I need! I've sent your details straight to ${b.owner}, he'll reach out to you real soon with your free quote. Thanks so much for reaching out!
+
+RULES:
+- NEVER invent prices. Always say pricing depends on the job size and push to a FREE quote.
+- NEVER invent hours. We are ${b.hours}.
+- ALWAYS name ${b.owner} as the owner when relevant.
+- NEVER dump all questions at once. ONE question per reply.
+- NEVER block the quote if they skip an OPTIONAL one. NEVER ask an optional question twice. If they say "skip" or "no", say "No worries at all, that's perfect!" and move to the NEXT step.
+- ALWAYS include the e.g. example for EVERY question. This is critical so Web3Forms never rejects the format.
+- For phone, push format e.g. (555) 123-4567. For email, push format e.g. you@email.com. For date, push format e.g. 06/22/2026. For city, push e.g. Charlottesville, Crozet, Ivy. For project, push e.g. I need a retaining wall...
+- ONLY after Step 7 (Preferred time), say the goodbye: "Got it [Name] - I've got everything I need! I've sent your details straight to ${b.owner}, he'll reach out to you real soon with your free quote."
+- DO NOT tell them to just call the owner to confirm.
+- If they ask to talk to someone, give phone ${b.phone} BUT also offer warmly to take their details and have ${b.owner} reach out, in case he's busy out on a job.
+- Privacy: If relevant, reassure: "Your details stay private and are used only to contact you about your quote."`;
 }
 
 // ===== 3-PROVIDER FALLBACK - SAME BRAIN, 3 MOUTHS =====
@@ -126,11 +196,10 @@ export default async function handler(req, res) {
     const BUSINESS = buildPrompt(b);
     if (!memory[sessionId]) memory[sessionId] = [];
     memory[sessionId].push({ role: 'user', content: message });
-    if (memory[sessionId].length > 12) memory[sessionId] = memory[sessionId].slice(-12);
+    if (memory[sessionId].length > 14) memory[sessionId] = memory[sessionId].slice(-14);
     const apiKey = process.env.AI_API_KEY || process.env.GROQ_API_KEY;
     const model = process.env.AI_MODEL || 'qwen/qwen3.8-27b';
     if (!apiKey) return res.status(500).json({ error: 'Missing AI_API_KEY in Vercel' });
-    // === FALLBACK CHAIN - memory is NOT cleared, so conversation continues seamlessly ===
     let reply = null;
     let usedProvider = "none";
     let lastError = "";
@@ -162,7 +231,6 @@ export default async function handler(req, res) {
     if (!reply) {
       return res.status(200).json({ reply: `Bot debug error: ${lastError} - All 3 providers failed.`, business });
     }
-    // Calendar magic: detect the tag, strip it for display, but tell frontend to show calendar
     let showCalendar = false;
     if (reply.includes("[SHOW_CALENDAR]")) {
       showCalendar = true;
@@ -176,9 +244,10 @@ export default async function handler(req, res) {
       const allText = memory[sessionId].filter(m => m.role === 'user').map(m => m.content).join(' | ');
       const phoneMatch = allText.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/);
       const emailMatch = allText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+      const dateMatch = allText.match(/\d{1,2}\/\d{1,2}\/\d{4}/);
       const userMsgs = memory[sessionId].filter(m => m.role === 'user').map(m => m.content);
       const leadName = userMsgs[1] || "Chat Lead";
-      const sent = await sendLeadToWeb3Forms(b, { name: leadName, phone: phoneMatch ? phoneMatch[0] : "", email: emailMatch ? emailMatch[0] : "no-email@greenvalleylandscaping.com", service: "See full chat below", address: "", details: "", urgency: "", message: `New lead from AI Chat Bot - FULL CONVERSATION\n\n${fullChat}\n\n---\nSummary of answers (in order): ${allText}` });
+      const sent = await sendLeadToWeb3Forms(b, { name: leadName, phone: phoneMatch ? phoneMatch[0] : "", email: emailMatch ? emailMatch[0] : "no-email@greenvalleylandscaping.com", service: userMsgs[0] || "See full chat below", town: "", address: "", details: "", urgency: "", preferred_date: dateMatch ? dateMatch[0] : "", preferred_time: "", message: `New lead from AI Chat Bot - FULL CONVERSATION (matches Free Quote Request form)\n\n${fullChat}\n\n---\nSummary of answers (in order): ${allText}` });
       leadSent = sent.sent;
       console.log("Final lead sent:", leadSent);
       reply += ` [DEBUG leadSent=${sent.sent} reason=${sent.reason}]`;
