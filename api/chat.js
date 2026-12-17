@@ -123,8 +123,8 @@ STEP 2. Phone - MANDATORY - Ask like: "Perfect, nice to meet you [Name]! What's 
 STEP 3. Email - OPTIONAL BUT ASK - Ask softly once: "Got it, thank you! What's your email so ${b.owner} can send the quote there too? e.g. you@email.com - totally optional, no pressure at all!"
 STEP 4. City / area - MANDATORY - Ask like: "Love it! What city / area is the project in? e.g. Charlottesville, Crozet, Ivy"
 STEP 5. Tell us about your project - MANDATORY - Ask like: "Perfect! Tell me a bit about the project so ${b.owner} knows exactly what to quote on? e.g. I need a retaining wall at the back of the house and the lawn cut every two weeks..."
-STEP 6. Preferred appointment date - OPTIONAL - Ask softly once: "You're doing great! What date would work best for a free consultation? e.g. 06/22/2026 - tap a date below or just type it! This is just your preference, not a confirmed booking, we'll contact you to confirm. [SHOW_CALENDAR]"
-STEP 7. Preferred time - OPTIONAL - Ask softly once: "Last one! What time works best for you? Morning - 8 AM-12 PM, Afternoon - 12 PM-4 PM, Late afternoon - 4 PM-6 PM, or No preference? We'll confirm the exact time by phone or text - nothing is locked in until you hear from us."
+STEP 6. Preferred appointment date - OPTIONAL - MUST show calendar. Ask like: "You're doing great! What date would work best for a free consultation? Choose the date that works best for you. We'll contact you to confirm availability. This is your preference, not a confirmed booking. e.g. 06/22/2026 - tap a date below or just type it! [SHOW_CALENDAR]"
+STEP 7. Preferred time - OPTIONAL - Ask like: "Last one! What time works best for you? Morning - 8 AM-12 PM, Afternoon - 12 PM-4 PM, Late afternoon - 4 PM-6 PM, or No preference? We'll confirm the exact time by phone or text - nothing is locked in until you hear from us."
 STEP 8. ONLY AFTER STEP 7 - Final goodbye message
 
 EXAMPLE FULL CONVERSATION:
@@ -140,9 +140,9 @@ You: Got it - did you mean marcnoel496@gmail.com? Just want to make sure Jake ca
 Customer: Charlottesville
 You: Got it, Charlottesville - super helpful! Tell me a bit about the project so Jake knows exactly what to quote on? e.g. I need a retaining wall at the back of the house and the lawn cut every two weeks...
 Customer: Its for my front yard
-You: Perfect - front yard, got it! What date would work best for a free consultation? e.g. 06/22/2026 - tap a date below or just type it! This is just your preference, not a confirmed booking. [SHOW_CALENDAR]
+You: Perfect - front yard, got it! What date would work best for a free consultation? Choose the date that works best for you. We'll contact you to confirm availability. This is your preference, not a confirmed booking. e.g. 06/22/2026 - tap a date below or just type it! [SHOW_CALENDAR]
 Customer: 06/22/2026
-You: Awesome! Last one - what time works best? Morning - 8 AM-12 PM, Afternoon - 12 PM-4 PM, Late afternoon - 4 PM-6 PM, or No preference?
+You: Awesome! Last one - what time works best? Morning - 8 AM-12 PM, Afternoon - 12 PM-4 PM, Late afternoon - 4 PM-6 PM, or No preference? We'll confirm the exact time by phone or text - nothing is locked in until you hear from us.
 Customer: Morning
 You: Got it Mary - I've got everything I need! I've sent your details straight to ${b.owner}, he'll reach out to you real soon with your free quote. Thanks so much for reaching out!
 
@@ -155,6 +155,7 @@ RULES:
 - ALWAYS include the e.g. example for EVERY question. Examples are guidance only, NOT strict format. For phone, ALWAYS say "any format works".
 - NEVER reject a phone number because of format. Accept (555) 123-4567, 5551234567, 0000000000, 555-123-4567 - ALL are fine.
 - ALWAYS auto-correct typos, missing spaces, and bad spelling, and repeat the clean version back warmly.
+- When you ask for Preferred appointment date, ALWAYS end with [SHOW_CALENDAR] on a new line. This tells the website to show the calendar + time picker: Preferred date mm/dd/yyyy + Morning 8 AM-12 PM / Afternoon 12 PM-4 PM / Late afternoon 4 PM-6 PM / No preference.
 - ONLY after Step 7 (Preferred time), say the goodbye: "Got it [Name] - I've got everything I need! I've sent your details straight to ${b.owner}, he'll reach out to you real soon with your free quote."
 - DO NOT tell them to just call the owner to confirm.
 - If they ask to talk to someone, give phone ${b.phone} BUT also offer warmly to take their details and have ${b.owner} reach out, in case he's busy out on a job.
@@ -245,8 +246,10 @@ export default async function handler(req, res) {
     if (!reply) {
       return res.status(200).json({ reply: `Bot debug error: ${lastError} - All 3 providers failed.`, business });
     }
+    // CALENDAR FIX: Show calendar if tag present OR if bot is asking about date, even if it forgot the tag
     let showCalendar = false;
-    if (reply.includes("[SHOW_CALENDAR]")) {
+    const lowerReply = reply.toLowerCase();
+    if (reply.includes("[SHOW_CALENDAR]") || lowerReply.includes("what date") || lowerReply.includes("preferred date") || lowerReply.includes("free consultation") || lowerReply.includes("what date would work")) {
       showCalendar = true;
       reply = reply.replace("[SHOW_CALENDAR]", "").trim();
     }
@@ -259,16 +262,10 @@ export default async function handler(req, res) {
       const allBotText = memory[sessionId].filter(m => m.role === 'assistant').map(m => m.content).join(' | ');
       const fullText = memory[sessionId].map(m => m.content).join(' | ');
       const userMsgs = memory[sessionId].filter(m => m.role === 'user').map(m => m.content);
-
-      // Email: LAST email in full conversation = bot's corrected version
       const allEmails = fullText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
       const cleanEmail = allEmails.length ? allEmails[allEmails.length - 1] : "no-email@greenvalleylandscaping.com";
-
-      // Phone: LAST phone in full conversation
       const allPhones = fullText.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g) || [];
       const cleanPhone = allPhones.length ? allPhones[allPhones.length - 1] : "";
-
-      // Name: Bot's "Nice to meet you X" first, fallback to cleaned user msg
       let cleanName = "Chat Lead";
       const nameFromBot = allBotText.match(/Nice to meet you ([A-Z][a-z]+(?: [A-Z][a-z]+)+)/);
       if (nameFromBot) {
@@ -282,37 +279,24 @@ export default async function handler(req, res) {
         }
         cleanName = rawName;
       }
-
-      // FIX: City / Area + Project Details - find them by position AND by content
-      // Order is: [0]=service, [1]=name, [2]=phone, [3]=email (or skip), [4]=city, [5]=project, [6]=date, [7]=time
-      // But if email was skipped, indices shift, so also search by content:
       let cleanCity = userMsgs.find(m => /charlottesville|crozet|ivy|waynesboro|albemarle/i.test(m)) || "";
       if (!cleanCity) {
-        // Fallback: 5th user message (index 4) if it exists and is not email/phone/date
         const candidate = userMsgs[4] || "";
         if (candidate && !candidate.includes('@') && !/\d{3}/.test(candidate) && !/\d{1,2}\/\d{1,2}\/\d{4}/.test(candidate)) cleanCity = candidate;
       }
-      // Clean city: if user typed "123 Oak St, Charlottesville" extract just city part, but keep full if it's an address
-      // Project Details: message AFTER city, or longest message that is not name/phone/email/city/date/time
       let cleanDetails = "";
       const cityIndex = userMsgs.indexOf(cleanCity);
       if (cityIndex >= 0 && userMsgs[cityIndex + 1]) {
         cleanDetails = userMsgs[cityIndex + 1];
       }
       if (!cleanDetails) {
-        // Fallback: longest user message that isn't service/name/phone/email/city/date
         const candidates = userMsgs.filter(m => m !== cleanCity && !m.includes('@') && !/\d{3}.*\d{4}/.test(m) && !/\d{1,2}\/\d{1,2}\/\d{4}/.test(m) && m.length > 8);
-        // Project is usually the 2nd longest after service
         cleanDetails = candidates.sort((a, b) => b.length - a.length)[0] || "";
-        // If that picked service, take next one
         if (cleanDetails === userMsgs[0] && candidates.length > 1) cleanDetails = candidates.sort((a, b) => b.length - a.length)[1] || "";
       }
-      // If project is like "its for my front yard" keep it as-is
       const dateMatch = allText.match(/\d{1,2}\/\d{1,2}\/\d{4}/);
-      // Preferred time: look for Morning / Afternoon / Late afternoon / No preference in last user msgs
       const timeMatch = allText.match(/(Morning|Afternoon|Late afternoon|No preference)/i);
       const cleanTime = timeMatch ? timeMatch[0] : "";
-
       const sent = await sendLeadToWeb3Forms(b, { name: cleanName, phone: cleanPhone, email: cleanEmail, service: userMsgs[0] || "See full chat below", town: cleanCity, address: cleanCity, details: cleanDetails, urgency: "", preferred_date: dateMatch ? dateMatch[0] : "", preferred_time: cleanTime, message: `New lead from AI Chat Bot - FULL CONVERSATION (matches Free Quote Request form)\n\n${fullChat}\n\n---\nSummary: Name=${cleanName} | Phone=${cleanPhone} | Email=${cleanEmail} | City=${cleanCity} | Project=${cleanDetails} | Date=${dateMatch ? dateMatch[0] : ""} | Time=${cleanTime}` });
       leadSent = sent.sent;
       console.log("Final lead sent:", leadSent, "cleanName:", cleanName, "cleanEmail:", cleanEmail, "city:", cleanCity, "details:", cleanDetails);
