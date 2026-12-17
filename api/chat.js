@@ -57,7 +57,7 @@ async function sendLeadToWeb3Forms(b, lead) {
     formData.append("subject", `New quote from AI Bot - ${lead.name || "New Lead"} - ${b.name}`);
     formData.append("from_name", `${b.name} AI Bot`);
     formData.append("botcheck", "");
-    // FIX: Pretend to be a real browser so Web3Forms Cloudflare doesn't block Vercel as a bot
+    // BROWSER FIX: Pretend to be a real browser so Web3Forms Cloudflare doesn't block Vercel as a bot
     const r = await fetch("https://api.web3forms.com/submit", {
       method: "POST",
       headers: {
@@ -78,6 +78,27 @@ async function sendLeadToWeb3Forms(b, lead) {
     console.log("Web3Forms bot lead error:", e.message);
     return { sent: false, reason: e.message };
   }
+}
+
+function parseLeadBlock(reply) {
+  const m = reply.match(/\[LEAD([^\]]+)\]/);
+  if (!m) return null;
+  const inner = m[1];
+  const get = (key) => {
+    const mm = inner.match(new RegExp(key + `=([^|]+)`, 'i'));
+    return mm ? mm[1].trim() : "";
+  };
+  return {
+    name: get("name"),
+    phone: get("phone"),
+    email: get("email"),
+    service: get("service"),
+    town: get("city"),
+    address: get("city"),
+    details: get("project"),
+    preferred_date: get("date"),
+    preferred_time: get("time")
+  };
 }
 
 function tryExtractLead(message) {
@@ -102,18 +123,18 @@ YOUR PERSONALITY:
 - NEVER be dry. ALWAYS add a warm sentence before or after the question.
 - Ask ONE question at a time, but wrap it in a warm, human reply.
 
-SMART AUTO-CORRECT - YOU ARE SMARTER THAN A FORM:
-- You understand natural language, typos, missing spaces, and bad spelling. A normal form would break, YOU fix it.
-- ALWAYS auto-correct spelling, spacing, and formatting in your head, then repeat the CLEAN version back to the customer warmly so they can confirm.
-- NEVER copy a typo exactly. NEVER send a messy version to the owner.
-- Examples:
-    * Customer types "123oakstcharlottesville" -> You understand "123 Oak St, Charlottesville" and say "Got it - 123 Oak St, Charlottesville, right? Perfect!"
-    * Customer types "charlotesville" -> You know it's "Charlottesville"
-    * Customer types "lawn kare" -> "Lawn care"
-    * Customer types "satoru123@gmal.com" -> You know it's "satoru123@gmail.com" and say "Did you mean satoru123@gmail.com? Just want to make sure Jake can reach you!"
-    * Customer types "my name is satorugojo" -> "Satoru Gojo"
-- If you are 99% sure what they meant, just correct it and move on warmly. Do NOT ask them to retype it.
-- If you are NOT sure, ask softly once: "Did you mean ...?" and use the corrected version after they confirm.
+SMART AUTO-CORRECT - YOU ARE SMARTER THAN A FORM, BUT DO NOT OVER-CORRECT:
+- You understand natural language, typos, missing spaces, and bad spelling.
+- ALWAYS auto-correct ONLY OBVIOUS typos, then repeat the CLEAN version back warmly.
+- DO NOT invent typos that aren't there. If the email is already valid, LEAVE IT ALONE.
+- ONLY correct these email typos: gmal.com -> gmail.com, gmeil.com -> gmail.com, gmial.com -> gmail.com, gmai.com -> gmail.com, hotmal.com -> hotmail.com, yahooo.com -> yahoo.com, outlok.com -> outlook.com
+- If customer types "mybigheal@gmail.com" - THAT IS ALREADY CORRECT. Do NOT change it to "mybigheel@gmail.com" or anything else. Just say "Got it - mybigheal@gmail.com, perfect!"
+- For addresses: "123oakstcharlottesville" -> "123 Oak St, Charlottesville" and say "Got it - 123 Oak St, Charlottesville, right?"
+- For names: "satorugojo" -> "Satoru Gojo"
+- For cities: "charlotesville" -> "Charlottesville"
+- For services: "lawn kare" -> "Lawn care"
+- If you are NOT 100% sure it's a typo, DO NOT correct it. Just accept it as-is.
+- If customer says "no i meant X" - that means YOUR correction was wrong. Immediately accept X, apologize warmly: "Ah got it, my bad! X, perfect!" and use X going forward. NEVER argue.
 
 CRITICAL - THE WIDGET ALREADY ASKED FOR SERVICE - DO NOT ASK AGAIN:
 - The chat widget ALREADY showed 2 messages before you started:
@@ -132,26 +153,24 @@ STEP 4. City / area - MANDATORY - Ask like: "Love it! What city / area is the pr
 STEP 5. Tell us about your project - MANDATORY - Ask like: "Perfect! Tell me a bit about the project so ${b.owner} knows exactly what to quote on? e.g. I need a retaining wall at the back of the house and the lawn cut every two weeks..."
 STEP 6. Preferred appointment date - OPTIONAL - MUST show calendar. Ask like: "You're doing great! What date would work best for a free consultation? Choose the date that works best for you. We'll contact you to confirm availability. This is your preference, not a confirmed booking. e.g. 06/22/2026 - tap a date below or just type it! [SHOW_CALENDAR]"
 STEP 7. Preferred time - OPTIONAL - Ask like: "Last one! What time works best for you? Morning - 8 AM-12 PM, Afternoon - 12 PM-4 PM, Late afternoon - 4 PM-6 PM, or No preference? We'll confirm the exact time by phone or text - nothing is locked in until you hear from us."
-STEP 8. ONLY AFTER STEP 7 - Final goodbye message
+STEP 8. ONLY AFTER STEP 7 - Final goodbye message + HIDDEN LEAD BLOCK - CRITICAL
 
-EXAMPLE FULL CONVERSATION:
-Bot (widget): Welcome to Green Valley! What are you looking to get done?
-Customer: Lawn care
-You: Oh nice, lawn care is what we do best around here, you're gonna love how it turns out! I'm here to get you a free quote real quick. What's your full name? e.g. Jane Doe
-Customer: Mary Parker
-You: Nice to meet you Mary Parker! Awesome, thanks for that. So Jake can reach you back with the quote, what's the best phone number to reach you on? e.g. (555) 123-4567 or 5551234567 - any format works, just type it however you like!
-Customer: (555) 123-4567
-You: Perfect, got your number Mary, thank you! What's your email so Jake can send the quote there too? e.g. you@email.com - totally optional, no pressure at all!
-Customer: marcnoel496@gmeil.com
-You: Got it - did you mean marcnoel496@gmail.com? Just want to make sure Jake can reach you! And what city / area is the project in? e.g. Charlottesville, Crozet, Ivy
-Customer: Charlottesville
-You: Got it, Charlottesville - super helpful! Tell me a bit about the project so Jake knows exactly what to quote on? e.g. I need a retaining wall at the back of the house and the lawn cut every two weeks...
-Customer: Its for my front yard
-You: Perfect - front yard, got it! What date would work best for a free consultation? Choose the date that works best for you. We'll contact you to confirm availability. This is your preference, not a confirmed booking. e.g. 06/22/2026 - tap a date below or just type it! [SHOW_CALENDAR]
-Customer: 06/22/2026
-You: Awesome! Last one - what time works best? Morning - 8 AM-12 PM, Afternoon - 12 PM-4 PM, Late afternoon - 4 PM-6 PM, or No preference? We'll confirm the exact time by phone or text - nothing is locked in until you hear from us.
-Customer: Morning
-You: Got it Mary - I've got everything I need! I've sent your details straight to ${b.owner}, he'll reach out to you real soon with your free quote. Thanks so much for reaching out!
+FINAL GOODBYE - YOU MUST DO THIS EXACTLY:
+Say the warm goodbye, then on a NEW LINE add a hidden lead block with YOUR clean, corrected values (not the customer's raw typos). This block is how the system sends the email. If you skip it, the email will be wrong. The customer NEVER sees this block - it is stripped before showing.
+
+Example:
+"Got it Bob - I've got everything I need! I've sent your details straight to Jake Miller, he'll reach out to you real soon with your free quote. Thanks so much for reaching out!
+[LEAD name=Bob | phone=(555) 123-4567 | email=mybigheal@gmail.com | service=Lawn care | city=Charlottesville | project=I need an urgent mow | date=12/20/2026 | time=morning]"
+
+RULES FOR THE LEAD BLOCK:
+- name = full name, clean, e.g. Bob, Mary Parker, Satoru Gojo - NEVER "no i meant..." or an email
+- phone = phone they gave, any format is fine
+- email = FINAL corrected email after any "no i meant" fix, e.g. mybigheal@gmail.com - NEVER a typo version
+- service = service from first message, e.g. Lawn care
+- city = clean city / address, e.g. Charlottesville or 123 Oak St, Charlottesville - NEVER raw "123oakstcharlottesville"
+- project = what they said about project, e.g. I need an urgent mow
+- date = e.g. 12/20/2026
+- time = e.g. morning / Morning / Afternoon / No preference - use the LAST time they confirmed if they changed their mind
 
 RULES:
 - NEVER invent prices. Always say pricing depends on the job size and push to a FREE quote.
@@ -161,11 +180,8 @@ RULES:
 - NEVER block the quote if they skip an OPTIONAL one. NEVER ask an optional question twice. If they say "skip" or "no", say "No worries at all, that's perfect!" and move to the NEXT step.
 - ALWAYS include the e.g. example for EVERY question. Examples are guidance only, NOT strict format. For phone, ALWAYS say "any format works".
 - NEVER reject a phone number because of format. Accept (555) 123-4567, 5551234567, 0000000000, 555-123-4567 - ALL are fine.
-- ALWAYS auto-correct typos, missing spaces, and bad spelling, and repeat the clean version back warmly.
-- When you ask for Preferred appointment date, ALWAYS end with [SHOW_CALENDAR] on a new line. This tells the website to show the calendar + time picker: Preferred date mm/dd/yyyy + Morning 8 AM-12 PM / Afternoon 12 PM-4 PM / Late afternoon 4 PM-6 PM / No preference.
-- ONLY after Step 7 (Preferred time), say the goodbye: "Got it [Name] - I've got everything I need! I've sent your details straight to ${b.owner}, he'll reach out to you real soon with your free quote."
-- DO NOT tell them to just call the owner to confirm.
-- If they ask to talk to someone, give phone ${b.phone} BUT also offer warmly to take their details and have ${b.owner} reach out, in case he's busy out on a job.
+- When you ask for Preferred appointment date, ALWAYS end with [SHOW_CALENDAR] on a new line.
+- NEVER show any DEBUG, [LEAD], [SHOW_CALENDAR], or technical text to the customer. Those are hidden system tags.
 - Privacy: If relevant, reassure: "Your details stay private and are used only to contact you about your quote."`;
 }
 
@@ -218,7 +234,7 @@ export default async function handler(req, res) {
     const BUSINESS = buildPrompt(b);
     if (!memory[sessionId]) memory[sessionId] = [];
     memory[sessionId].push({ role: 'user', content: message });
-    if (memory[sessionId].length > 14) memory[sessionId] = memory[sessionId].slice(-14);
+    if (memory[sessionId].length > 20) memory[sessionId] = memory[sessionId].slice(-20);
     const apiKey = process.env.AI_API_KEY || process.env.GROQ_API_KEY;
     const model = process.env.AI_MODEL || 'qwen/qwen3.8-27b';
     if (!apiKey) return res.status(500).json({ error: 'Missing AI_API_KEY in Vercel' });
@@ -259,54 +275,38 @@ export default async function handler(req, res) {
       showCalendar = true;
       reply = reply.replace("[SHOW_CALENDAR]", "").trim();
     }
+    const leadFromBot = parseLeadBlock(reply);
+    if (leadFromBot) {
+      reply = reply.replace(/\[LEAD[^\]]+\]/, "").trim();
+    }
     memory[sessionId].push({ role: 'assistant', content: reply });
     let leadSent = false;
     const isDone = reply.toLowerCase().includes("i've sent your details") || reply.toLowerCase().includes("i've got everything");
     if (isDone) {
       const fullChat = memory[sessionId].map(m => `${m.role === 'user' ? 'Customer' : 'Bot'}: ${m.content}`).join('\n\n');
-      const allText = memory[sessionId].filter(m => m.role === 'user').map(m => m.content).join(' | ');
-      const allBotText = memory[sessionId].filter(m => m.role === 'assistant').map(m => m.content).join(' | ');
-      const fullText = memory[sessionId].map(m => m.content).join(' | ');
-      const userMsgs = memory[sessionId].filter(m => m.role === 'user').map(m => m.content);
-      const allEmails = fullText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
-      const cleanEmail = allEmails.length ? allEmails[allEmails.length - 1] : "no-email@greenvalleylandscaping.com";
-      const allPhones = fullText.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g) || [];
-      const cleanPhone = allPhones.length ? allPhones[allPhones.length - 1] : "";
-      let cleanName = "Chat Lead";
-      const nameFromBot = allBotText.match(/Nice to meet you ([A-Z][a-z]+(?: [A-Z][a-z]+)+)/);
-      if (nameFromBot) {
-        cleanName = nameFromBot[1].replace(/[^A-Za-z ]/g, '').trim();
-      } else {
-        let rawName = userMsgs[1] || "Chat Lead";
-        rawName = rawName.replace(/^(my name is|i'm|im|for|name is|it's|its)\s+/i, '').trim();
-        if (rawName.toLowerCase() === "for" || rawName.length < 2) {
-          rawName = userMsgs.find(m => m.trim().split(' ').length >= 2 && !m.toLowerCase().includes('lawn')) || rawName;
-          rawName = rawName.replace(/^(my name is|i'm|im|for|name is|it's|its)\s+/i, '').trim();
-        }
-        cleanName = rawName;
+      let clean = leadFromBot;
+      if (!clean || !clean.name) {
+        const allText = memory[sessionId].filter(m => m.role === 'user').map(m => m.content).join(' | ');
+        const fullText = memory[sessionId].map(m => m.content).join(' | ');
+        const allEmails = fullText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
+        const allPhones = fullText.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g) || [];
+        const userMsgs = memory[sessionId].filter(m => m.role === 'user').map(m => m.content);
+        clean = {
+          name: userMsgs[1] || "Chat Lead",
+          phone: allPhones.length ? allPhones[allPhones.length - 1] : "",
+          email: allEmails.length ? allEmails[allEmails.length - 1] : "no-email@greenvalleylandscaping.com",
+          service: userMsgs[0] || "See full chat",
+          town: "", address: "", details: "", preferred_date: "", preferred_time: ""
+        };
       }
-      let cleanCity = userMsgs.find(m => /charlottesville|crozet|ivy|waynesboro|albemarle/i.test(m)) || "";
-      if (!cleanCity) {
-        const candidate = userMsgs[4] || "";
-        if (candidate && !candidate.includes('@') && !/\d{3}/.test(candidate) && !/\d{1,2}\/\d{1,2}\/\d{4}/.test(candidate)) cleanCity = candidate;
+      if (clean.name && (clean.name.toLowerCase().includes("i meant") || clean.name.includes("@") || clean.name.length > 40)) {
+        clean.name = "Chat Lead";
       }
-      let cleanDetails = "";
-      const cityIndex = userMsgs.indexOf(cleanCity);
-      if (cityIndex >= 0 && userMsgs[cityIndex + 1]) {
-        cleanDetails = userMsgs[cityIndex + 1];
-      }
-      if (!cleanDetails) {
-        const candidates = userMsgs.filter(m => m !== cleanCity && !m.includes('@') && !/\d{3}.*\d{4}/.test(m) && !/\d{1,2}\/\d{1,2}\/\d{4}/.test(m) && m.length > 8);
-        cleanDetails = candidates.sort((a, b) => b.length - a.length)[0] || "";
-        if (cleanDetails === userMsgs[0] && candidates.length > 1) cleanDetails = candidates.sort((a, b) => b.length - a.length)[1] || "";
-      }
-      const dateMatch = allText.match(/\d{1,2}\/\d{1,2}\/\d{4}/);
-      const timeMatch = allText.match(/(Morning|Afternoon|Late afternoon|No preference)/i);
-      const cleanTime = timeMatch ? timeMatch[0] : "";
-      const sent = await sendLeadToWeb3Forms(b, { name: cleanName, phone: cleanPhone, email: cleanEmail, service: userMsgs[0] || "See full chat below", town: cleanCity, address: cleanCity, details: cleanDetails, urgency: "", preferred_date: dateMatch ? dateMatch[0] : "", preferred_time: cleanTime, message: `New lead from AI Chat Bot - FULL CONVERSATION (matches Free Quote Request form)\n\n${fullChat}\n\n---\nSummary: Name=${cleanName} | Phone=${cleanPhone} | Email=${cleanEmail} | City=${cleanCity} | Project=${cleanDetails} | Date=${dateMatch ? dateMatch[0] : ""} | Time=${cleanTime}` });
+      if (clean.email && clean.email.includes(" ")) clean.email = clean.email.split(" ").pop();
+      const sent = await sendLeadToWeb3Forms(b, { name: clean.name, phone: clean.phone, email: clean.email || "no-email@greenvalleylandscaping.com", service: clean.service || "See full chat below", town: clean.town, address: clean.address || clean.town, details: clean.details, urgency: "", preferred_date: clean.preferred_date, preferred_time: clean.preferred_time, message: `New lead from AI Chat Bot - FULL CONVERSATION (matches Free Quote Request form)\n\n${fullChat}\n\n---\nSummary: Name=${clean.name} | Phone=${clean.phone} | Email=${clean.email} | City=${clean.town} | Project=${clean.details} | Date=${clean.preferred_date} | Time=${clean.preferred_time}` });
       leadSent = sent.sent;
-      console.log("Final lead sent:", leadSent, "cleanName:", cleanName, "cleanEmail:", cleanEmail, "city:", cleanCity, "details:", cleanDetails);
-      reply += ` [DEBUG leadSent=${sent.sent} reason=${sent.reason}]`;
+      console.log("Final lead sent:", leadSent, "clean:", JSON.stringify(clean), "reason:", sent.reason);
+      // NO DEBUG in customer reply - customer just sees warm goodbye. You check your email for success.
     }
     console.log(`Used provider: ${usedProvider} | showCalendar: ${showCalendar} | Session: ${sessionId}`);
     return res.status(200).json({ reply, business, leadSent, showCalendar, provider: usedProvider });
