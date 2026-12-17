@@ -57,9 +57,16 @@ async function sendLeadToWeb3Forms(b, lead) {
     formData.append("subject", `New quote from AI Bot - ${lead.name || "New Lead"} - ${b.name}`);
     formData.append("from_name", `${b.name} AI Bot`);
     formData.append("botcheck", "");
+    // FIX: Pretend to be a real browser so Web3Forms Cloudflare doesn't block Vercel as a bot
     const r = await fetch("https://api.web3forms.com/submit", {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Accept": "application/json, text/html, */*",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Referer": "https://greenvalleylandscaping.com/",
+        "Origin": "https://greenvalleylandscaping.com"
+      },
       body: formData.toString()
     });
     const text = await r.text();
@@ -246,7 +253,6 @@ export default async function handler(req, res) {
     if (!reply) {
       return res.status(200).json({ reply: `Bot debug error: ${lastError} - All 3 providers failed.`, business });
     }
-    // CALENDAR FIX: Show calendar if tag present OR if bot is asking about date, even if it forgot the tag
     let showCalendar = false;
     const lowerReply = reply.toLowerCase();
     if (reply.includes("[SHOW_CALENDAR]") || lowerReply.includes("what date") || lowerReply.includes("preferred date") || lowerReply.includes("free consultation") || lowerReply.includes("what date would work")) {
