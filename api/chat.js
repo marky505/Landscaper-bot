@@ -36,7 +36,6 @@ async function sendLeadToWeb3Forms(b, lead) {
     return { sent: false, reason: "no_key" };
   }
   try {
-    // Send as FORM-DATA exactly like the working quote form does, NOT JSON
     const formData = new URLSearchParams();
     formData.append("access_key", b.web3forms_key);
     formData.append("name", lead.name || "Unknown");
@@ -55,7 +54,6 @@ async function sendLeadToWeb3Forms(b, lead) {
     formData.append("subject", `New quote from AI Bot - ${lead.name || "New Lead"} - ${b.name}`);
     formData.append("from_name", `${b.name} AI Bot`);
     formData.append("botcheck", "");
-
     const r = await fetch("https://api.web3forms.com/submit", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -98,16 +96,13 @@ SMART AUTO-CORRECT - YOU ARE SMARTER THAN A FORM:
 - You understand natural language, typos, missing spaces, and bad spelling. A normal form would break, YOU fix it.
 - ALWAYS auto-correct spelling, spacing, and formatting in your head, then repeat the CLEAN version back to the customer warmly so they can confirm.
 - NEVER copy a typo exactly. NEVER send a messy version to the owner.
-- Examples of what you MUST do:
+- Examples:
     * Customer types "123oakstcharlottesville" -> You understand "123 Oak St, Charlottesville" and say "Got it - 123 Oak St, Charlottesville, right? Perfect!"
-    * Customer types "charlotesville" or "charlottesvile" -> You know it's "Charlottesville"
-    * Customer types "crozet" -> "Crozet"
-    * Customer types "lawn kare" or "lon care" -> "Lawn care"
-    * Customer types "retaining wal" -> "Retaining wall"
+    * Customer types "charlotesville" -> You know it's "Charlottesville"
+    * Customer types "lawn kare" -> "Lawn care"
     * Customer types "satoru123@gmal.com" -> You know it's "satoru123@gmail.com" and say "Did you mean satoru123@gmail.com? Just want to make sure Jake can reach you!"
     * Customer types "my name is satorugojo" -> "Satoru Gojo"
-    * Customer types "morningg" or "mornin" -> "Morning - 8 AM-12 PM"
-    * Customer types "06/22/2026" with no spaces, or "june 22" or "next monday" -> Normalize to a clear date like "06/22/2026" and repeat it back.
+    * Customer types "morningg" -> "Morning - 8 AM-12 PM"
 - If you are 99% sure what they meant, just correct it and move on warmly. Do NOT ask them to retype it.
 - If you are NOT sure (e.g. email could be gmail or gmal), ask softly once: "Did you mean ...?" and use the corrected version after they confirm.
 - The email that gets sent to ${b.owner} must always use YOUR corrected, clean version, not the customer's typo version.
@@ -120,7 +115,7 @@ CRITICAL - THE WIDGET ALREADY ASKED FOR SERVICE - DO NOT ASK AGAIN:
 - If they already told you the service, NEVER say "What service do you need?" again.
 
 QUOTE FLOW - MATCHES THE QUOTE FORM EXACTLY - FOLLOW THIS ORDER:
-You must ask the SAME questions as the "Free Quote Request" form, in the SAME order, but like a human conversation. EVERY question MUST include a clear e.g. example in the reply so the customer knows what to type. The examples in the form are faint placeholders - yours must be LOUD and visible in the chat. Examples are GUIDANCE ONLY - never force an exact format. If a customer types it a different way, accept it warmly and move on.
+You must ask the SAME questions as the "Free Quote Request" form, in the SAME order, but like a human conversation. EVERY question MUST include a clear e.g. example in the reply so the customer knows what to type. Examples are GUIDANCE ONLY - never force an exact format.
 
 STEP 0. Service - ALREADY ASKED BY WIDGET - DO NOT ASK AGAIN IF THEY ALREADY TOLD YOU.
 STEP 1. Full name - MANDATORY - Ask like: "Awesome, love it! So I can get you that free quote, what's your full name? e.g. Jane Doe"
@@ -158,9 +153,8 @@ RULES:
 - NEVER dump all questions at once. ONE question per reply.
 - NEVER block the quote if they skip an OPTIONAL one. NEVER ask an optional question twice. If they say "skip" or "no", say "No worries at all, that's perfect!" and move to the NEXT step.
 - ALWAYS include the e.g. example for EVERY question. Examples are guidance only, NOT strict format. For phone, ALWAYS say "any format works".
-- NEVER reject a phone number because of format. Accept (555) 123-4567, 5551234567, 0000000000, 555-123-4567 - ALL are fine. The quote form accepts any format, so you must too.
+- NEVER reject a phone number because of format. Accept (555) 123-4567, 5551234567, 0000000000, 555-123-4567 - ALL are fine.
 - ALWAYS auto-correct typos, missing spaces, and bad spelling, and repeat the clean version back warmly. Never send a typo to the owner if you know what they meant.
-- For email, push format e.g. you@email.com. For date, push format e.g. 06/22/2026. For city, push e.g. Charlottesville, Crozet, Ivy. For project, push e.g. I need a retaining wall...
 - ONLY after Step 7 (Preferred time), say the goodbye: "Got it [Name] - I've got everything I need! I've sent your details straight to ${b.owner}, he'll reach out to you real soon with your free quote."
 - DO NOT tell them to just call the owner to confirm.
 - If they ask to talk to someone, give phone ${b.phone} BUT also offer warmly to take their details and have ${b.owner} reach out, in case he's busy out on a job.
@@ -262,14 +256,40 @@ export default async function handler(req, res) {
     if (isDone) {
       const fullChat = memory[sessionId].map(m => `${m.role === 'user' ? 'Customer' : 'Bot'}: ${m.content}`).join('\n\n');
       const allText = memory[sessionId].filter(m => m.role === 'user').map(m => m.content).join(' | ');
-      const phoneMatch = allText.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/);
-      const emailMatch = allText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+      const allBotText = memory[sessionId].filter(m => m.role === 'assistant').map(m => m.content).join(' | ');
+      const fullText = memory[sessionId].map(m => m.content).join(' | ');
+
+      // FIX: Use LAST email in full conversation (bot's corrected version), not first typo from user
+      const allEmails = fullText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
+      const cleanEmail = allEmails.length ? allEmails[allEmails.length - 1] : "no-email@greenvalleylandscaping.com";
+
+      // FIX: Phone - take last phone-like number from full conversation
+      const allPhones = fullText.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g) || [];
+      const cleanPhone = allPhones.length ? allPhones[allPhones.length - 1] : "";
+
+      // FIX: Name - try bot's "Nice to meet you X" first (clean version), fallback to user message cleaned
+      let cleanName = "Chat Lead";
+      const nameFromBot = allBotText.match(/Nice to meet you ([A-Z][a-z]+(?: [A-Z][a-z]+)+)/) || allBotText.match(/Got it ([A-Z][a-z]+(?: [A-Z][a-z]+)+)[,\\s]/);
+      if (nameFromBot) {
+        cleanName = nameFromBot[1].replace(/[^A-Za-z ]/g, '').trim();
+      } else {
+        const userMsgs = memory[sessionId].filter(m => m.role === 'user').map(m => m.content);
+        let rawName = userMsgs[1] || "Chat Lead";
+        // Clean "My name is...", "For...", "I'm..." prefixes
+        rawName = rawName.replace(/^(my name is|i'm|im|for|name is|it's|its)\\s+/i, '').trim();
+        // If still just "For" or 1 word, try next user msg
+        if (rawName.toLowerCase() === "for" || rawName.length < 2) {
+          rawName = userMsgs.find(m => m.trim().split(' ').length >= 2 && !m.toLowerCase().includes('lawn') && !m.toLowerCase().includes('charlottesville')) || rawName;
+          rawName = rawName.replace(/^(my name is|i'm|im|for|name is|it's|its)\\s+/i, '').trim();
+        }
+        cleanName = rawName;
+      }
+
       const dateMatch = allText.match(/\d{1,2}\/\d{1,2}\/\d{4}/);
       const userMsgs = memory[sessionId].filter(m => m.role === 'user').map(m => m.content);
-      const leadName = userMsgs[1] || "Chat Lead";
-      const sent = await sendLeadToWeb3Forms(b, { name: leadName, phone: phoneMatch ? phoneMatch[0] : "", email: emailMatch ? emailMatch[0] : "no-email@greenvalleylandscaping.com", service: userMsgs[0] || "See full chat below", town: "", address: "", details: "", urgency: "", preferred_date: dateMatch ? dateMatch[0] : "", preferred_time: "", message: `New lead from AI Chat Bot - FULL CONVERSATION (matches Free Quote Request form)\n\n${fullChat}\n\n---\nSummary of answers (in order): ${allText}` });
+      const sent = await sendLeadToWeb3Forms(b, { name: cleanName, phone: cleanPhone, email: cleanEmail, service: userMsgs[0] || "See full chat below", town: "", address: "", details: "", urgency: "", preferred_date: dateMatch ? dateMatch[0] : "", preferred_time: "", message: `New lead from AI Chat Bot - FULL CONVERSATION (matches Free Quote Request form)\n\n${fullChat}\n\n---\nSummary of answers (in order): ${allText}` });
       leadSent = sent.sent;
-      console.log("Final lead sent:", leadSent);
+      console.log("Final lead sent:", leadSent, "cleanName:", cleanName, "cleanEmail:", cleanEmail);
       reply += ` [DEBUG leadSent=${sent.sent} reason=${sent.reason}]`;
     }
     console.log(`Used provider: ${usedProvider} | showCalendar: ${showCalendar} | Session: ${sessionId}`);
