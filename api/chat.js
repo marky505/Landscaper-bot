@@ -56,8 +56,8 @@ async function sendLeadToWeb3Forms(b, lead) {
       })
     });
     const data = await r.json();
-    console.log("Web3Forms bot lead result:", data.success);
-    return { sent: !!data.success, data };
+    console.log("Web3Forms bot lead FULL result:", JSON.stringify(data));
+    return { sent: !!data.success, data, reason: data.message || JSON.stringify(data) };
   } catch (e) {
     console.log("Web3Forms bot lead error:", e.message);
     return { sent: false, reason: e.message };
@@ -181,7 +181,7 @@ export default async function handler(req, res) {
       const sent = await sendLeadToWeb3Forms(b, { name: leadName, phone: phoneMatch ? phoneMatch[0] : "", email: emailMatch ? emailMatch[0] : "no-email@greenvalleylandscaping.com", service: "See full chat below", address: "", details: "", urgency: "", message: `New lead from AI Chat Bot - FULL CONVERSATION\n\n${fullChat}\n\n---\nSummary of answers (in order): ${allText}` });
       leadSent = sent.sent;
       console.log("Final lead sent:", leadSent);
-      reply += ` [DEBUG leadSent=${sent.sent}]`;
+      reply += ` [DEBUG leadSent=${sent.sent} reason=${sent.reason}]`;
     }
     console.log(`Used provider: ${usedProvider} | showCalendar: ${showCalendar} | Session: ${sessionId}`);
     return res.status(200).json({ reply, business, leadSent, showCalendar, provider: usedProvider });
