@@ -178,7 +178,7 @@ export default async function handler(req, res) {
       const emailMatch = allText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
       const userMsgs = memory[sessionId].filter(m => m.role === 'user').map(m => m.content);
       const leadName = userMsgs[1] || "Chat Lead";
-      const sent = await sendLeadToWeb3Forms(b, { name: leadName, phone: phoneMatch ? phoneMatch[0] : "", email: emailMatch ? emailMatch[0] : b.email, service: "See full chat below", address: "", details: "", urgency: "", message: `New lead from AI Chat Bot - FULL CONVERSATION\n\n${fullChat}\n\n---\nSummary of answers (in order): ${allText}` });
+      const sent = await sendLeadToWeb3Forms(b, { name: leadName, phone: phoneMatch ? phoneMatch[0] : "", email: emailMatch ? emailMatch[0] : "no-email@greenvalleylandscaping.com", service: "See full chat below", address: "", details: "", urgency: "", message: `New lead from AI Chat Bot - FULL CONVERSATION\n\n${fullChat}\n\n---\nSummary of answers (in order): ${allText}` });
       leadSent = sent.sent;
       console.log("Final lead sent:", leadSent);
       reply += ` [DEBUG leadSent=${sent.sent}]`;
