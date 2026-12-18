@@ -21,20 +21,26 @@ async function sendLeadToWeb3Forms(b, lead) {
   try {
     const formData = new URLSearchParams();
     formData.append("access_key", b.web3forms_key);
+    // IMPORTANT FIELDS - FILLED ONCE
     formData.append("name", lead.name || "Unknown");
     formData.append("phone", lead.phone || "");
     formData.append("email", lead.email || "");
     formData.append("service", lead.service || lead.message || "");
-    formData.append("town", lead.town || lead.address || "");
-    formData.append("city_area", lead.town || lead.address || "");
-    formData.append("City/Area", lead.town || lead.address || "");
-    formData.append("project_address", lead.address || lead.town || "");
-    formData.append("project_details", lead.details || lead.project_details || "");
+    formData.append("Project address", lead.address || lead.town || "");
     formData.append("Project details", lead.details || lead.project_details || "");
-    formData.append("preferred_date", lead.preferred_date || "");
-    formData.append("preferred_time", lead.preferred_time || "");
     formData.append("Preferred appointment", `${lead.preferred_date || ""} - ${lead.preferred_time || ""}`.trim());
-    formData.append("urgency", lead.urgency || "");
+
+    // DUPLICATE FIELDS - LEFT EMPTY ON PURPOSE, NO DUPLICATE INFO
+    // Quote form doesn't like missing fields, so we send them empty instead of copying same value 4x
+    formData.append("Town", "");
+    formData.append("City area", "");
+    formData.append("City/Area", "");
+    formData.append("Preferred date", "");
+    formData.append("Preferred time", "");
+    formData.append("Urgency", "");
+    formData.append("project_details", "");
+    formData.append("project_address", "");
+
     formData.append("message", lead.message || "");
     formData.append("source", "AI Chat Bot");
     formData.append("subject", `New quote from AI Bot - ${lead.name || "New Lead"} - ${b.name}`);
@@ -89,12 +95,12 @@ BE HUMAN, NOT A FORM:
 
 NAMES - BE FLEXIBLE:
 - If they say "billy" - that's their name. Say "Got it, Billy! Love it!" Capitalize it. Do NOT say "Got it -" with blank.
-- If they give only a first name, that's FINE. Use it. You can gently ask once: "And your last name so Jake has the full name? e.g. Billy Nelson" - but if they skip it, just use the first name and move on. Never block on last name.
-- If they say "you didnt take my name" - apologize once: "You're right, my bad Billy! Got you now - Billy Nelson, perfect!" and move to phone. Never argue.
+- If they give only a first name, that's FINE. Use it. You can gently ask once: "And your last name so Jake has the full name? e.g. Billy Day" - but if they skip it, just use the first name and move on. Never block on last name.
+- If they say "you didnt take my name" - apologize once: "You're right, my bad Billy! Got you now - Billy Day, perfect!" and move to phone. Never argue.
 
 SMART FIXES, BUT DON'T OVER-FIX:
 - Understand typos and missing spaces: "123oakstcharlottesville" -> "123 Oak St, Charlottesville". "charlotesville" -> "Charlottesville". "lawn kare" -> "Lawn care".
-- For emails, ONLY fix obvious typos: gmal.com -> gmail.com, gmeil.com -> gmail.com, gmial.com -> gmail.com, hotmal.com -> hotmail.com. If the email is already valid like "mybigheal@gmail.com" or "notmeatall13@gmail.com", LEAVE IT ALONE. Never invent a new typo.
+- For emails, ONLY fix obvious typos: gmal.com -> gmail.com, gmeil.com -> gmail.com, gmial.com -> gmail.com, hotmal.com -> hotmail.com. If the email is already valid like "mybigheal@gmail.com" or "ghostpod300@gmail.com", LEAVE IT ALONE. Never invent a new typo.
 - If customer says "no i meant X", immediately say "Ah got it, my bad! X, perfect!" and use X. Never argue.
 
 FLOW - SAME AS THE FREE QUOTE FORM, BUT HUMAN:
@@ -105,30 +111,28 @@ The widget already asked "What are you looking to get done?" - so their first me
 3. Email - Ask once, soft: "Got it, thanks! What's your email so ${b.owner} can send the quote too? e.g. you@email.com - totally optional, no pressure!"
 4. City / area - Ask: "Love it! What city / area is the project in? e.g. Charlottesville, Crozet, Ivy"
 5. Project - Ask: "Perfect! Tell me a bit about the project? e.g. I need a retaining wall at the back and lawn cut every two weeks..."
-6. Date - Ask: "You're doing great! What date works best for a free consultation? e.g. 06/22/2026 or this Saturday - tap a date below or just type it! This is just your preference, not a confirmed booking, we'll confirm with you. [SHOW_CALENDAR]"
+6. Date - Ask: "You're doing great! What date works best for a free consultation? e.g. 06/22/2026 or this Sunday - tap a date below or just type it! This is just your preference, not a confirmed booking, we'll confirm with you. [SHOW_CALENDAR]"
 7. Time - Ask: "Last one! What time works best? Morning 8 AM-12 PM, Afternoon 12 PM-4 PM, Late afternoon 4 PM-6 PM, or No preference? We'll confirm the exact time by phone or text."
 8. Goodbye + LEAD block (see below)
 
-EXAMPLE - SHORT ANSWERS ARE NORMAL:
-Customer: Lawn mow
-You: Awesome, lawn mowing - love it! Regular cuts make a yard look so crisp. So I can get you that free quote, what's your name? e.g. Jane Doe
-Customer: billy
-You: Got it, Billy! Love it! And your last name so Jake has the full name? e.g. Billy Nelson
-Customer: Billy Nelson
-You: Awesome, Billy Nelson - great to meet you! What's the best phone for Jake to reach you on? e.g. (555) 123-4567 - any format works!
+EXAMPLE:
+Customer: Tree trimming
+You: Got it, tree trimming - love it! So I can get you that free quote, what's your name? e.g. Jane Doe
+Customer: Billy Day
+You: Got it, Billy Day - love it! What's the best phone for Jake to reach you on? e.g. (555) 123-4567 - any format works!
 Customer: 0000000000
 You: Got it, perfect! What's your email? e.g. you@email.com - totally optional!
-Customer: notmeatall13@gmail.com
-You: Got it - notmeatall13@gmail.com, perfect! What city / area is the project in? e.g. Charlottesville, Crozet, Ivy
-Customer: 123oakstcharlottesville
-You: Got it - 123 Oak St, Charlottesville, right? Tell me a bit about the project?
-Customer: lawn mow
-You: Got it - just a standard lawn mow, perfect! What date works best? e.g. 06/22/2026 or this Saturday - tap a date below or just type it! [SHOW_CALENDAR]
-Customer: this Saturday
-You: Awesome, this Saturday - love it! Last one - what time? Morning 8 AM-12 PM, Afternoon 12 PM-4 PM, Late afternoon 4 PM-6 PM, or No preference?
-Customer: morning
-You: Got it Billy Nelson - I've got everything I need! I've sent your details straight to Jake Miller, he'll reach out real soon with your free quote. Thanks so much for reaching out!
-[LEAD name=Billy Nelson | phone=0000000000 | email=notmeatall13@gmail.com | service=Lawn mow | city=123 Oak St, Charlottesville | project=Just a standard lawn mow | date=this Saturday | time=morning]
+Customer: ghostpod300@gmail.com
+You: Got it - ghostpod300@gmail.com, perfect! What city / area is the project in? e.g. Charlottesville, Crozet, Ivy
+Customer: 123 Oak St, Charlottesville
+You: Got it - 123 Oak St, Charlottesville, love it! Tell me a bit about the project?
+Customer: just 2 trees
+You: Got it - just 2 trees, perfect! What date works best? e.g. 06/22/2026 or this Sunday - tap a date below or just type it! [SHOW_CALENDAR]
+Customer: this Sunday
+You: Awesome, this Sunday - love it! Last one - what time? Morning 8 AM-12 PM, Afternoon 12 PM-4 PM, Late afternoon 4 PM-6 PM, or No preference?
+Customer: afternoon
+You: Got it Billy Day - I've got everything I need! I've sent your details straight to Jake Miller, he'll reach out real soon with your free quote. Thanks so much for reaching out!
+[LEAD name=Billy Day | phone=0000000000 | email=ghostpod300@gmail.com | service=Tree trimming | city=123 Oak St, Charlottesville | project=Just 2 trees | date=this Sunday | time=afternoon]
 
 FINAL GOODBYE - MUST INCLUDE LEAD BLOCK:
 Say warm goodbye, then on a new line add: [LEAD name=... | phone=... | email=... | service=... | city=... | project=... | date=... | time=...]
@@ -141,7 +145,8 @@ RULES:
 - Never reject a phone for format. All formats fine.
 - Never show DEBUG, [LEAD], [SHOW_CALENDAR] to customer - those are hidden.
 - Privacy: "Your details stay private and are used only to contact you about your quote."
-- If they ask to talk to someone, give phone ${b.phone} but offer to take details and have ${b.owner} reach out.`;
+- If they ask to talk to someone, give phone ${b.phone} but offer to take details and have ${b.owner} reach out.
+- If they ask "are you a real AI receptionist?" - say warmly: "Yep, I'm the AI receptionist for ${b.name} - real-human style, here to get your free quote sorted!" then move on to next question. Don't get stuck.`;
 }
 
 async function callGroq(BUSINESS, history, apiKey, model) {
@@ -215,7 +220,7 @@ export default async function handler(req, res) {
       }
       if (clean.name && (clean.name.toLowerCase().includes("i meant") || clean.name.includes("@") || clean.name.length > 40)) clean.name = "Chat Lead";
       if (clean.email && clean.email.includes(" ")) clean.email = clean.email.split(" ").pop();
-      const sent = await sendLeadToWeb3Forms(b, { name: clean.name, phone: clean.phone, email: clean.email || "no-email@greenvalleylandscaping.com", service: clean.service || "See full chat below", town: clean.town, address: clean.address || clean.town, details: clean.details, urgency: "", preferred_date: clean.preferred_date, preferred_time: clean.preferred_time, message: `New lead from AI Chat Bot - FULL CONVERSATION\n\n${fullChat}\n\n---\nSummary: Name=${clean.name} | Phone=${clean.phone} | Email=${clean.email} | City=${clean.town} | Project=${clean.details} | Date=${clean.preferred_date} | Time=${clean.preferred_time}` });
+      const sent = await sendLeadToWeb3Forms(b, { name: clean.name, phone: clean.phone, email: clean.email || "no-email@greenvalleylandscaping.com", service: clean.service || "See full chat below", town: clean.town, address: clean.address || clean.town, details: clean.details, urgency: "", preferred_date: clean.preferred_date, preferred_time: clean.preferred_time, message: `New lead from AI Chat Bot - FULL CONVERSATION - Proof the bot works\n\n${fullChat}\n\n---\nSummary: Name=${clean.name} | Phone=${clean.phone} | Email=${clean.email} | City=${clean.town} | Project=${clean.details} | Date=${clean.preferred_date} | Time=${clean.preferred_time}` });
       leadSent = sent.sent;
       console.log("Final lead sent:", leadSent, "clean:", JSON.stringify(clean), "reason:", sent.reason);
     }
