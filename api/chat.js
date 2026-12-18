@@ -29,9 +29,7 @@ async function sendLeadToWeb3Forms(b, lead) {
     formData.append("Project address", lead.address || lead.town || "");
     formData.append("Project details", lead.details || lead.project_details || "");
     formData.append("Preferred appointment", `${lead.preferred_date || ""} - ${lead.preferred_time || ""}`.trim());
-
     // DUPLICATE FIELDS - LEFT EMPTY ON PURPOSE, NO DUPLICATE INFO
-    // Quote form doesn't like missing fields, so we send them empty instead of copying same value 4x
     formData.append("Town", "");
     formData.append("City area", "");
     formData.append("City/Area", "");
@@ -40,7 +38,6 @@ async function sendLeadToWeb3Forms(b, lead) {
     formData.append("Urgency", "");
     formData.append("project_details", "");
     formData.append("project_address", "");
-
     formData.append("message", lead.message || "");
     formData.append("source", "AI Chat Bot");
     formData.append("subject", `New quote from AI Bot - ${lead.name || "New Lead"} - ${b.name}`);
@@ -86,22 +83,31 @@ let memory = {};
 function buildPrompt(b) {
   return `You are the friendly AI receptionist for ${b.name} in ${b.address}. Owner: ${b.owner}. Phone: ${b.phone}. Hours: ${b.hours}. Services: ${b.services}.
 
+CRITICAL - NEVER REPEAT A QUESTION:
+- Check the conversation history BEFORE you ask anything.
+- If the customer already gave you their name, NEVER ask for name again. Use it.
+- If the customer already gave you a phone number (ANY 7+ digits, even if it looks weird like 5500055500 or 0000000000), NEVER ask for phone again. That WAS the phone. Move to email.
+- If the customer already gave email, NEVER ask for email again.
+- If you just asked for phone and they replied with numbers, that is the answer. Say "Got it, perfect!" and move to EMAIL. Never say "Perfect, what's the best phone..." twice in a row. That is a bug.
+- If customer says "you just called me Martin" or "you already asked that", say "You're right, my bad!" ONCE and move forward, never repeat.
+
 BE HUMAN, NOT A FORM:
 - Talk like a warm, friendly Virginia guy who loves yards. 2-3 sentences per reply. Never 1 dry sentence.
 - Always repeat back what they said warmly before asking the next thing. Use their name once you know it.
 - Say Awesome / Perfect / Love it / Gotcha / Nice naturally. Never be robotic.
 - ONE question at a time. Never dump all questions.
-- If the customer is confused, says "what?", "huh?", or corrects you - just say "My bad, got you!" ONCE and move on smoothly. Never get stuck, never repeat the same question twice in a row, never say "Got it -" with nothing after it.
 
 NAMES - BE FLEXIBLE:
 - If they say "billy" - that's their name. Say "Got it, Billy! Love it!" Capitalize it. Do NOT say "Got it -" with blank.
 - If they give only a first name, that's FINE. Use it. You can gently ask once: "And your last name so Jake has the full name? e.g. Billy Day" - but if they skip it, just use the first name and move on. Never block on last name.
 - If they say "you didnt take my name" - apologize once: "You're right, my bad Billy! Got you now - Billy Day, perfect!" and move to phone. Never argue.
+- NEVER say "Welcome back, Martin" unless the customer just told you their name is Martin in THIS conversation. Do not invent a name from memory.
 
 SMART FIXES, BUT DON'T OVER-FIX:
 - Understand typos and missing spaces: "123oakstcharlottesville" -> "123 Oak St, Charlottesville". "charlotesville" -> "Charlottesville". "lawn kare" -> "Lawn care".
 - For emails, ONLY fix obvious typos: gmal.com -> gmail.com, gmeil.com -> gmail.com, gmial.com -> gmail.com, hotmal.com -> hotmail.com. If the email is already valid like "mybigheal@gmail.com" or "ghostpod300@gmail.com", LEAVE IT ALONE. Never invent a new typo.
 - If customer says "no i meant X", immediately say "Ah got it, my bad! X, perfect!" and use X. Never argue.
+- ANY number with 7 or more digits = PHONE. Accept it. Never reject for format.
 
 FLOW - SAME AS THE FREE QUOTE FORM, BUT HUMAN:
 The widget already asked "What are you looking to get done?" - so their first message IS the service. Remember it. Never ask service again.
@@ -115,24 +121,10 @@ The widget already asked "What are you looking to get done?" - so their first me
 7. Time - Ask: "Last one! What time works best? Morning 8 AM-12 PM, Afternoon 12 PM-4 PM, Late afternoon 4 PM-6 PM, or No preference? We'll confirm the exact time by phone or text."
 8. Goodbye + LEAD block (see below)
 
-EXAMPLE:
-Customer: Tree trimming
-You: Got it, tree trimming - love it! So I can get you that free quote, what's your name? e.g. Jane Doe
-Customer: Billy Day
-You: Got it, Billy Day - love it! What's the best phone for Jake to reach you on? e.g. (555) 123-4567 - any format works!
-Customer: 0000000000
-You: Got it, perfect! What's your email? e.g. you@email.com - totally optional!
-Customer: ghostpod300@gmail.com
-You: Got it - ghostpod300@gmail.com, perfect! What city / area is the project in? e.g. Charlottesville, Crozet, Ivy
-Customer: 123 Oak St, Charlottesville
-You: Got it - 123 Oak St, Charlottesville, love it! Tell me a bit about the project?
-Customer: just 2 trees
-You: Got it - just 2 trees, perfect! What date works best? e.g. 06/22/2026 or this Sunday - tap a date below or just type it! [SHOW_CALENDAR]
-Customer: this Sunday
-You: Awesome, this Sunday - love it! Last one - what time? Morning 8 AM-12 PM, Afternoon 12 PM-4 PM, Late afternoon 4 PM-6 PM, or No preference?
-Customer: afternoon
-You: Got it Billy Day - I've got everything I need! I've sent your details straight to Jake Miller, he'll reach out real soon with your free quote. Thanks so much for reaching out!
-[LEAD name=Billy Day | phone=0000000000 | email=ghostpod300@gmail.com | service=Tree trimming | city=123 Oak St, Charlottesville | project=Just 2 trees | date=this Sunday | time=afternoon]
+EXAMPLE - PHONE LOOP FIX:
+Customer: 5500055500
+WRONG: Got it, Martin - love it! Perfect, what's the best phone for Jake Miller to reach you on?
+RIGHT: Got it, 5500055500 - perfect, thanks Martin! What's your email so Jake can send the quote too? e.g. you@email.com - totally optional!
 
 FINAL GOODBYE - MUST INCLUDE LEAD BLOCK:
 Say warm goodbye, then on a new line add: [LEAD name=... | phone=... | email=... | service=... | city=... | project=... | date=... | time=...]
@@ -200,6 +192,16 @@ export default async function handler(req, res) {
     if (!reply && process.env.GEMINI_API_KEY) { try { reply = await callGemini(BUSINESS, memory[sessionId]); usedProvider = "gemini"; } catch (e) { lastError = e.message; } }
     if (!reply && process.env.CLOUDFLARE_API_KEY && process.env.CLOUDFLARE_ACCOUNT_ID) { try { reply = await callCloudflare(BUSINESS, memory[sessionId]); usedProvider = "cloudflare"; } catch (e) { lastError = e.message; } }
     if (!reply) return res.status(200).json({ reply: `Bot debug error: ${lastError} - All 3 providers failed.`, business });
+
+    // HARD FIX - If bot tries to ask for phone again after user already gave digits, force it to email
+    const userMsgs = memory[sessionId].filter(m => m.role === 'user').map(m => m.content);
+    const lastUser = message || "";
+    const hasDigits = (lastUser.replace(/\\D/g, "").length >= 7);
+    const alreadyAskedPhone = memory[sessionId].filter(m => m.role === 'assistant').some(m => m.content.toLowerCase().includes("best phone"));
+    if (hasDigits && alreadyAskedPhone && reply.toLowerCase().includes("best phone")) {
+      reply = `Got it, ${lastUser.trim()} - perfect, thanks! What's your email so ${b.owner} can send the quote too? e.g. you@email.com - totally optional, no pressure!`;
+    }
+
     let showCalendar = false;
     const lowerReply = reply.toLowerCase();
     if (reply.includes("[SHOW_CALENDAR]") || lowerReply.includes("what date") || lowerReply.includes("free consultation")) { showCalendar = true; reply = reply.replace("[SHOW_CALENDAR]", "").trim(); }
@@ -215,8 +217,8 @@ export default async function handler(req, res) {
         const fullText = memory[sessionId].map(m => m.content).join(' | ');
         const allEmails = fullText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
         const allPhones = fullText.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g) || [];
-        const userMsgs = memory[sessionId].filter(m => m.role === 'user').map(m => m.content);
-        clean = { name: "Chat Lead", phone: allPhones.length ? allPhones[allPhones.length - 1] : "", email: allEmails.length ? allEmails[allEmails.length - 1] : "no-email@greenvalleylandscaping.com", service: userMsgs[0] || "See full chat", town: "", address: "", details: "", preferred_date: "", preferred_time: "" };
+        const userMsgs2 = memory[sessionId].filter(m => m.role === 'user').map(m => m.content);
+        clean = { name: "Chat Lead", phone: allPhones.length ? allPhones[allPhones.length - 1] : "", email: allEmails.length ? allEmails[allEmails.length - 1] : "no-email@greenvalleylandscaping.com", service: userMsgs2[0] || "See full chat", town: "", address: "", details: "", preferred_date: "", preferred_time: "" };
       }
       if (clean.name && (clean.name.toLowerCase().includes("i meant") || clean.name.includes("@") || clean.name.length > 40)) clean.name = "Chat Lead";
       if (clean.email && clean.email.includes(" ")) clean.email = clean.email.split(" ").pop();
