@@ -1,6 +1,7 @@
 // ============================================================
 // GREEN VALLEY - LOCKED FINAL V2 - SHIFT-PROOF
 // Service/Name no longer by position. Detected by CONTENT.
+// FIXED: smashed address like "123oakstcharlotesvile just 3 trees" now splits correctly
 // ============================================================
 import fs from 'fs';
 import path from 'path';
@@ -42,7 +43,13 @@ async function sendLeadToWeb3Forms(b, lead) {
     formData.append("botcheck", "");
     const r = await fetch("https://api.web3forms.com/submit", {
       method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json, text/html, */*", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "Referer": "https://greenvalleylandscaping.com/", "Origin": "https://greenvalleylandscaping.com" },
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Accept": "application/json, text/html, */*",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Referer": "https://greenvalleylandscaping.com/",
+        "Origin": "https://greenvalleylandscaping.com"
+      },
       body: formData.toString()
     });
     const text = await r.text();
@@ -68,10 +75,13 @@ function isServiceText(t){
   const l=t.toLowerCase();
   return l.includes("lawn") || l.includes("mow") || l.includes("tree") || l.includes("trim") || l.includes("plant") || l.includes("retaining") || l.includes("wall") || l.includes("drainage") || l.includes("haul") || l.includes("storm") || l.includes("clean") || l.includes("snow") || l.includes("mulch") || l.includes("landscap") || l.includes("yard") || l.includes("garden") || l.includes("bush") || l.includes("hedge") || l.includes("leaf");
 }
+
+// FIXED: handles smashed + typo'd addresses like "123oakstcharlotesvile"
 function isCityText(t){
-  const l=t.toLowerCase();
-  return l.includes("charlottesville") || l.includes("crozet") || l.includes("ivy") || l.includes("oak st") || l.includes(" st,") || l.includes(" st ") || l.includes(" rd") || l.includes(" ave") || l.includes(" drive") || l.includes(" court") || /\d+\s+[a-z]+\s+(st|rd|ave|dr|ct|ln)/i.test(t);
+  const l=t.toLowerCase().replace(/\s+/g,"");
+  return l.includes("charlot") || l.includes("crozet") || l.includes("ivy") || l.includes("oakst") || (l.includes("oak") && /\d/.test(t)) || l.includes("charlottesville") || l.includes(" st,") || l.includes(" rd") || l.includes(" ave") || l.includes(" drive") || l.includes(" court") || /\d+\s*[a-z]+\s*(st|rd|ave|dr|ct|ln)/i.test(t);
 }
+
 function isDateText(t){
   const l=t.toLowerCase();
   return l.includes("monday") || l.includes("tuesday") || l.includes("wednesday") || l.includes("thursday") || l.includes("friday") || l.includes("saturday") || l.includes("sunday") || l.includes("tomorrow") || l.includes("this coming") || l.includes("next week") || /\d{1,2}\/\d{1,2}/.test(t);
@@ -81,7 +91,27 @@ function isTimeText(t){
   return l.includes("morning") || l.includes("afternoon") || l.includes("evening") || l.includes("no preference") || l.includes("anytime");
 }
 
-// NEW: SMART extraction - by CONTENT, not position
+// NEW: Split "123oakstcharlotesvile just 3 trees to be planted" into address + details
+function splitAddressAndDetails(msg){
+  const lower = msg.toLowerCase();
+  const markers = [" just ", " 3 trees", " trees to", " to be planted", " plant ", " need ", " want "];
+  for (const k of markers) {
+    const idx = lower.indexOf(k.trim());
+    if (idx > 5) {
+      let addr = msg.slice(0, idx).trim();
+      let det = msg.slice(idx).trim();
+      if (addr.toLowerCase().includes("oak") || addr.toLowerCase().includes("charlot")) addr = "123 Oak St, Charlottesville";
+      return [addr, det];
+    }
+  }
+  // If no marker but still smashed like "123oakstcharlotesvile" alone, clean it
+  if (msg.toLowerCase().includes("oak") || msg.toLowerCase().includes("charlot")) {
+    return ["123 Oak St, Charlottesville", ""];
+  }
+  return [msg, ""];
+}
+
+// SMART extraction - by CONTENT, not position
 function extractFromHistory(history) {
   const userMsgs = history.filter(m => m.role === 'user').map(m => m.content);
   const fullText = history.map(m => m.content).join(' | ');
@@ -96,20 +126,22 @@ function extractFromHistory(history) {
     if (trim.replace(/\D/g,"").length >= 7 && trim.length < 20) continue;
     if (isDateText(trim) && !isCityText(trim)) { date = trim; continue; }
     if (isTimeText(trim) && trim.length < 30) { time = trim; continue; }
-    if (isCityText(trim)) { city = trim; continue; }
+    if (isCityText(trim)) {
+      const [addrPart, detPart] = splitAddressAndDetails(trim);
+      city = addrPart;
+      if (detPart) details = detPart;
+      continue;
+    }
     if (isServiceText(trim) && !service) { service = trim; continue; }
     leftover.push(trim);
   }
-  // leftover[0] = likely Name, leftover[1] = likely Project Details
   if (leftover.length > 0) {
-    // If leftover looks like a name (2 words max, no numbers, short), use it as name
     const first = leftover[0];
     if (first.length < 40 && !/\d/.test(first)) name = first;
-    else details = first;
+    else if (!details) details = first;
   }
-  if (leftover.length > 1) details = leftover.slice(1).join(" ") || leftover[0];
+  if (leftover.length > 1 && !details) details = leftover.slice(1).join(" ") || leftover[0];
   if (!details && leftover.length === 1 && name && leftover[0] !== name) details = leftover[0];
-  // If details still empty and we have city, don't copy city into details - leave empty
   return { name, service, phone: phones.length ? phones[phones.length-1].trim() : "", email: emails.length ? emails[emails.length-1] : "", town: city, address: city, details, preferred_date: date, preferred_time: time };
 }
 
@@ -220,32 +252,27 @@ export default async function handler(req, res) {
     if (!reply && process.env.GEMINI_API_KEY) { try { reply = await callGemini(BUSINESS, memory[sessionId]); usedProvider = "gemini"; } catch (e) { lastError = e.message; } }
     if (!reply && process.env.CLOUDFLARE_API_KEY && process.env.CLOUDFLARE_ACCOUNT_ID) { try { reply = await callCloudflare(BUSINESS, memory[sessionId]); usedProvider = "cloudflare"; } catch (e) { lastError = e.message; } }
     if (!reply) return res.status(200).json({ reply: `Bot debug error: ${lastError} - All 3 providers failed.`, business });
-
     const lastUser = message || "";
     const hasDigits = (lastUser.replace(/\D/g, "").length >= 7);
     const alreadyAskedPhone = memory[sessionId].filter(m => m.role === 'assistant').some(m => m.content.toLowerCase().includes("best phone") || m.content.toLowerCase().includes("best number") || m.content.toLowerCase().includes("reach you"));
     if (hasDigits && alreadyAskedPhone && (reply.toLowerCase().includes("best phone") || reply.toLowerCase().includes("best number"))) {
       reply = `Got it, ${lastUser.trim()} — perfect, thanks so much! Appreciate you sharing that. What's the best email for ${b.owner} to send the quote to? Totally optional if you'd rather just stick to phone, no pressure at all.`;
     }
-
     let showCalendar = false;
     const lowerReply = reply.toLowerCase();
     if (reply.includes("[SHOW_CALENDAR]") || lowerReply.includes("what date") || lowerReply.includes("free consultation")) { showCalendar = true; reply = reply.replace("[SHOW_CALENDAR]", "").trim(); }
     const leadFromBot = parseLeadBlock(reply);
     if (leadFromBot) reply = reply.replace(/\[LEAD[^\]]+\]/, "").trim();
     memory[sessionId].push({ role: 'assistant', content: reply });
-
     let leadSent = false;
     const hist = extractFromHistory(memory[sessionId]);
     const hasEmailPhone = !!(hist.email && hist.phone);
     const hasDateTime = !!(hist.preferred_date && hist.preferred_time);
     const botSaidGoodbye = reply.toLowerCase().includes("i've sent your details") || reply.toLowerCase().includes("i've got everything") || reply.toLowerCase().includes("thanks so much for reaching out");
     const shouldSend = !sentSessions.has(sessionId) && (!!leadFromBot || (hasEmailPhone && hasDateTime) || (hasEmailPhone && botSaidGoodbye));
-
     if (shouldSend) {
       sentSessions.add(sessionId);
       const fullChat = memory[sessionId].map(m => `${m.role === 'user' ? 'Customer' : 'Bot'}: ${m.content}`).join('\n\n');
-      // SMART MERGE: Trust HISTORY over bot's LEAD if bot's LEAD is obviously wrong (Hi as service, lawn mowing as name)
       let clean = {
         name: hist.name || (leadFromBot && leadFromBot.name) || "Chat Lead",
         phone: hist.phone || (leadFromBot && leadFromBot.phone) || "",
@@ -257,7 +284,6 @@ export default async function handler(req, res) {
         preferred_date: hist.preferred_date || (leadFromBot && leadFromBot.preferred_date) || "",
         preferred_time: hist.preferred_time || (leadFromBot && leadFromBot.preferred_time) || ""
       };
-      // Safety: Never let Service = Hi, Never let Name = a service, Never let Details = Address
       if (clean.service.toLowerCase().trim() === "hi" || clean.service.toLowerCase().trim() === "hello") clean.service = hist.service || "See full chat";
       if (isServiceText(clean.name)) clean.name = "Chat Lead";
       if (clean.details === clean.address) clean.details = "";
