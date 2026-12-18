@@ -1,7 +1,6 @@
 // ============================================================
-// GREEN VALLEY - LOCKED FINAL VERSION
-// BOT = fluent / warm. CODE = accurate info + sends email.
-// Email does NOT depend on bot saying magic words anymore.
+// GREEN VALLEY - LOCKED FINAL V2 - SHIFT-PROOF
+// Service/Name no longer by position. Detected by CONTENT.
 // ============================================================
 import fs from 'fs';
 import path from 'path';
@@ -21,7 +20,6 @@ async function sendLeadToWeb3Forms(b, lead) {
   try {
     const formData = new URLSearchParams();
     formData.append("access_key", b.web3forms_key);
-    // IMPORTANT - FILLED ONCE
     formData.append("name", lead.name || "Unknown");
     formData.append("phone", lead.phone || "");
     formData.append("email", lead.email || "");
@@ -29,7 +27,6 @@ async function sendLeadToWeb3Forms(b, lead) {
     formData.append("Project address", lead.address || lead.town || "");
     formData.append("Project details", lead.details || lead.project_details || "");
     formData.append("Preferred appointment", `${lead.preferred_date || ""} - ${lead.preferred_time || ""}`.trim());
-    // DUPLICATES - EMPTY, NOT DUPLICATED
     formData.append("Town", "");
     formData.append("City area", "");
     formData.append("City/Area", "");
@@ -45,22 +42,14 @@ async function sendLeadToWeb3Forms(b, lead) {
     formData.append("botcheck", "");
     const r = await fetch("https://api.web3forms.com/submit", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "Accept": "application/json, text/html, */*",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Referer": "https://greenvalleylandscaping.com/",
-        "Origin": "https://greenvalleylandscaping.com"
-      },
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json, text/html, */*", "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", "Referer": "https://greenvalleylandscaping.com/", "Origin": "https://greenvalleylandscaping.com" },
       body: formData.toString()
     });
     const text = await r.text();
     let data;
     try { data = JSON.parse(text); } catch (e) { return { sent: false, reason: "HTML: " + text.slice(0, 100) }; }
     return { sent: !!data.success, data, reason: data.message || JSON.stringify(data) };
-  } catch (e) {
-    return { sent: false, reason: e.message };
-  }
+  } catch (e) { return { sent: false, reason: e.message }; }
 }
 
 function parseLeadBlock(reply) {
@@ -71,41 +60,57 @@ function parseLeadBlock(reply) {
     const mm = inner.match(new RegExp(key + `=([^|]+)`, 'i'));
     return mm ? mm[1].trim() : "";
   };
-  return {
-    name: get("name"), phone: get("phone"), email: get("email"),
-    service: get("service"), town: get("city"), address: get("city"),
-    details: get("project"), preferred_date: get("date"), preferred_time: get("time")
-  };
+  return { name: get("name"), phone: get("phone"), email: get("email"), service: get("service"), town: get("city"), address: get("city"), details: get("project"), preferred_date: get("date"), preferred_time: get("time") };
 }
 
-// NEW: Extract info from HISTORY, not just from bot's LEAD block. This is what makes email ALWAYS land.
+function isGreeting(t){ const l=t.toLowerCase().trim(); return ["hi","hello","hey","yo","hi there","hello there","hey there","good morning","good afternoon","good evening"].includes(l) || l==="hi!"; }
+function isServiceText(t){
+  const l=t.toLowerCase();
+  return l.includes("lawn") || l.includes("mow") || l.includes("tree") || l.includes("trim") || l.includes("plant") || l.includes("retaining") || l.includes("wall") || l.includes("drainage") || l.includes("haul") || l.includes("storm") || l.includes("clean") || l.includes("snow") || l.includes("mulch") || l.includes("landscap") || l.includes("yard") || l.includes("garden") || l.includes("bush") || l.includes("hedge") || l.includes("leaf");
+}
+function isCityText(t){
+  const l=t.toLowerCase();
+  return l.includes("charlottesville") || l.includes("crozet") || l.includes("ivy") || l.includes("oak st") || l.includes(" st,") || l.includes(" st ") || l.includes(" rd") || l.includes(" ave") || l.includes(" drive") || l.includes(" court") || /\d+\s+[a-z]+\s+(st|rd|ave|dr|ct|ln)/i.test(t);
+}
+function isDateText(t){
+  const l=t.toLowerCase();
+  return l.includes("monday") || l.includes("tuesday") || l.includes("wednesday") || l.includes("thursday") || l.includes("friday") || l.includes("saturday") || l.includes("sunday") || l.includes("tomorrow") || l.includes("this coming") || l.includes("next week") || /\d{1,2}\/\d{1,2}/.test(t);
+}
+function isTimeText(t){
+  const l=t.toLowerCase();
+  return l.includes("morning") || l.includes("afternoon") || l.includes("evening") || l.includes("no preference") || l.includes("anytime");
+}
+
+// NEW: SMART extraction - by CONTENT, not position
 function extractFromHistory(history) {
   const userMsgs = history.filter(m => m.role === 'user').map(m => m.content);
   const fullText = history.map(m => m.content).join(' | ');
   const emails = fullText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
   const phones = fullText.match(/\d[\d\s().-]{6,}\d/g) || [];
-  // Date = last user msg that looks like a day/date
-  let date = "";
-  let time = "";
+  let service="", name="", city="", date="", time="", details="";
+  let leftover=[];
   for (const msg of userMsgs) {
-    const l = msg.toLowerCase();
-    if (l.includes("monday") || l.includes("tuesday") || l.includes("wednesday") || l.includes("thursday") || l.includes("friday") || l.includes("saturday") || l.includes("sunday") || l.includes("tomorrow") || /\d{1,2}\/\d{1,2}\/\d{2,4}/.test(msg)) date = msg.trim();
-    if (l.includes("morning") || l.includes("afternoon") || l.includes("evening") || l.includes("no preference")) time = msg.trim();
+    const trim = msg.trim();
+    if (isGreeting(trim)) continue;
+    if (trim.includes("@")) continue;
+    if (trim.replace(/\D/g,"").length >= 7 && trim.length < 20) continue;
+    if (isDateText(trim) && !isCityText(trim)) { date = trim; continue; }
+    if (isTimeText(trim) && trim.length < 30) { time = trim; continue; }
+    if (isCityText(trim)) { city = trim; continue; }
+    if (isServiceText(trim) && !service) { service = trim; continue; }
+    leftover.push(trim);
   }
-  // Name = 2nd user msg usually (1st is service), unless it looks like phone/email
-  let name = "";
-  if (userMsgs[1] && !userMsgs[1].includes("@") && userMsgs[1].replace(/\D/g,"").length < 7) name = userMsgs[1].trim();
-  // City = user msg that has Charlottesville / Crozet / Ivy / Oak St / St / Rd / Ave
-  let city = "";
-  for (const msg of userMsgs) {
-    const l = msg.toLowerCase();
-    if (l.includes("charlottesville") || l.includes("crozet") || l.includes("ivy") || l.includes("oak st") || l.includes(" st,") || l.includes(" rd") || l.includes(" ave")) city = msg.trim();
+  // leftover[0] = likely Name, leftover[1] = likely Project Details
+  if (leftover.length > 0) {
+    // If leftover looks like a name (2 words max, no numbers, short), use it as name
+    const first = leftover[0];
+    if (first.length < 40 && !/\d/.test(first)) name = first;
+    else details = first;
   }
-  return {
-    name, service: userMsgs[0] || "", phone: phones.length ? phones[phones.length-1].trim() : "",
-    email: emails.length ? emails[emails.length-1] : "", town: city, address: city,
-    details: userMsgs[5] || "", preferred_date: date, preferred_time: time
-  };
+  if (leftover.length > 1) details = leftover.slice(1).join(" ") || leftover[0];
+  if (!details && leftover.length === 1 && name && leftover[0] !== name) details = leftover[0];
+  // If details still empty and we have city, don't copy city into details - leave empty
+  return { name, service, phone: phones.length ? phones[phones.length-1].trim() : "", email: emails.length ? emails[emails.length-1] : "", town: city, address: city, details, preferred_date: date, preferred_time: time };
 }
 
 let memory = {};
@@ -116,39 +121,42 @@ function buildPrompt(b) {
 
 YOUR PERSONALITY:
 You are Jake's warm, chatty receptionist who LOVES yards and lives in Charlottesville. Talk like a real person.
-- Vary your replies. NEVER say the exact same "Got it, X - love it!" every time. Mix it up: "Oh nice!", "Ahh perfect", "Ohh yeah, those big oaks get wild out here", "Nice, I got you".
-- React to what they say. Tree trimming -> "yeah those branches get heavy fast". Lawn care -> "grass is growing like crazy right now".
-- 2-3 sentences every time. First = warm reaction / chat. Second = repeat back + ask next question. Never 1 dry sentence.
-- Use their name naturally, not every sentence.
+- Vary replies. Never same "Got it, X - love it!" every time. Mix: "Oh nice!", "Ahh perfect", "Ohh yeah those oaks get wild".
+- React to what they say. Tree trimming -> "yeah branches get heavy fast". Lawn care -> "grass growing like crazy".
+- 2-3 sentences every time. First = warm reaction. Second = repeat back + ask next question.
+
+GREETING RULE - CRITICAL:
+- If customer just says "Hi", "Hello", "Hey" - that is NOT a service. Do NOT put "Hi" as service. Say "Hey! Happy to help! What kind of project are we looking at — lawn care, tree trimming, planting, something else?" and ask for service.
+- Service is ONLY when they say a real service: lawn mowing, tree trimming, planting, retaining wall, etc. Never use "Hi" as service. Never use "lawn mowing" as a NAME.
 
 NEVER REPEAT A QUESTION:
 - Check history. If they already gave name/phone/email, NEVER ask again.
-- ANY 7+ digits = PHONE. Even 5500055500 or 0000000000. That WAS the phone. Move to email.
+- ANY 7+ digits = PHONE. Even 5500055500 or 0000000000. Move to email.
 - If they say "you already asked that", say "You're right, my bad!" ONCE and move forward.
 
-NEVER LIE ABOUT SENDING / BOOKING:
-- NEVER say "Your appointment is set", "You're booked", "We'll email the quote to you".
-- Date/time is ONLY a PREFERENCE, NOT confirmed. Say: "This is just your preference, Jake will confirm by phone/text".
-- You do NOT send emails. Jake does. At the end say "I've sent your details to Jake".
+NEVER LIE:
+- NEVER say "Your appointment is set", "You're booked", "We'll email the quote".
+- Date/time is ONLY a PREFERENCE. Say: "Just your preference, Jake will confirm by phone/text".
+- You do NOT send emails. Jake does. Say "I've sent your details to Jake".
 
 NAMES:
-- "billy" = Billy. Capitalize it. Never "Got it -" blank.
-- First name only is FINE. Never block on last name.
-- NEVER say "Welcome back, Martin" unless they JUST told you their name in THIS chat.
+- "billy" = Billy. Capitalize. Never "Got it -" blank. First name only is FINE.
+- NEVER say "Welcome back, Martin" unless they JUST told you name in THIS chat.
+- NEVER use a service as a name. "lawn mowing" is NOT a name. "tree trimming" is NOT a name.
 
 SMART FIXES:
 - "123oakstcharlottesville" -> "123 Oak St, Charlottesville". "tree triming" -> "Tree trimming".
-- Email: ONLY fix gmal/gmeil/gmial -> gmail, hotmal -> hotmail. If email is valid like ghostpod300@gmail.com, LEAVE IT.
+- Email: ONLY fix gmal/gmeil/gmial -> gmail, hotmal -> hotmail. If valid like ghostpod300@gmail.com, LEAVE IT.
 - "no i meant X" -> "Ah got it, my bad! X, perfect!"
 
 FLOW:
-1. Service is already first message. Never ask service again.
-2. Name: "Ohh tree trimming, nice — those trees get big fast! So I can get you that free quote, what's your name?"
+1. If greeting only -> ask service.
+2. Service -> Name: "Ohh tree trimming, nice — those trees get big fast! So I can get you that free quote, what's your name?"
 3. Phone: "Nice to meet you [Name]! What's the best number for Jake to reach you on? Any format works."
 4. Email: "Perfect, thanks [Name]. What's the best email for Jake to send the quote to? Totally optional, no pressure."
 5. City: "Got it! Where's the project at? Charlottesville, Crozet, Ivy?"
 6. Project: "Perfect. Tell me a little more — how many trees, close to house, anything Jake should know?"
-7. Date: "Almost done! What day works best for a free look? Type it like 'this Sunday' or tap a date. Just a preference, we'll confirm after. [SHOW_CALENDAR]"
+7. Date: "Almost done! What day works best for a free look? Type 'this Sunday' or tap a date. Just a preference, we'll confirm after. [SHOW_CALENDAR]"
 8. Time: "Last one! Morning, afternoon, late afternoon, or no preference? We'll confirm exact time by text."
 9. Goodbye: "Got it [Name] - I've got everything I need! I've sent your details straight to Jake Miller, he'll reach out real soon to confirm your preferred time and send your free quote. Thanks so much!"
 [LEAD name=... | phone=... | email=... | service=... | city=... | project=... | date=... | time=...]
@@ -213,7 +221,6 @@ export default async function handler(req, res) {
     if (!reply && process.env.CLOUDFLARE_API_KEY && process.env.CLOUDFLARE_ACCOUNT_ID) { try { reply = await callCloudflare(BUSINESS, memory[sessionId]); usedProvider = "cloudflare"; } catch (e) { lastError = e.message; } }
     if (!reply) return res.status(200).json({ reply: `Bot debug error: ${lastError} - All 3 providers failed.`, business });
 
-    // HARD FIX - phone loop, warm version
     const lastUser = message || "";
     const hasDigits = (lastUser.replace(/\D/g, "").length >= 7);
     const alreadyAskedPhone = memory[sessionId].filter(m => m.role === 'assistant').some(m => m.content.toLowerCase().includes("best phone") || m.content.toLowerCase().includes("best number") || m.content.toLowerCase().includes("reach you"));
@@ -228,8 +235,6 @@ export default async function handler(req, res) {
     if (leadFromBot) reply = reply.replace(/\[LEAD[^\]]+\]/, "").trim();
     memory[sessionId].push({ role: 'assistant', content: reply });
 
-    // LOCKED LOGIC: CODE decides when to send, NOT bot wording.
-    // Send if: bot gave LEAD block OR we have email + phone + date/time in history OR bot said goodbye
     let leadSent = false;
     const hist = extractFromHistory(memory[sessionId]);
     const hasEmailPhone = !!(hist.email && hist.phone);
@@ -240,19 +245,23 @@ export default async function handler(req, res) {
     if (shouldSend) {
       sentSessions.add(sessionId);
       const fullChat = memory[sessionId].map(m => `${m.role === 'user' ? 'Customer' : 'Bot'}: ${m.content}`).join('\n\n');
-      // Merge: LEAD block wins if present, history fills any gaps
-      const clean = {
-        name: (leadFromBot && leadFromBot.name) || hist.name || "Chat Lead",
-        phone: (leadFromBot && leadFromBot.phone) || hist.phone || "",
-        email: (leadFromBot && leadFromBot.email) || hist.email || "no-email@greenvalleylandscaping.com",
-        service: (leadFromBot && leadFromBot.service) || hist.service || "See full chat",
-        town: (leadFromBot && leadFromBot.town) || hist.town || "",
-        address: (leadFromBot && leadFromBot.address) || hist.address || hist.town || "",
-        details: (leadFromBot && leadFromBot.details) || hist.details || "",
-        preferred_date: (leadFromBot && leadFromBot.preferred_date) || hist.preferred_date || "",
-        preferred_time: (leadFromBot && leadFromBot.preferred_time) || hist.preferred_time || ""
+      // SMART MERGE: Trust HISTORY over bot's LEAD if bot's LEAD is obviously wrong (Hi as service, lawn mowing as name)
+      let clean = {
+        name: hist.name || (leadFromBot && leadFromBot.name) || "Chat Lead",
+        phone: hist.phone || (leadFromBot && leadFromBot.phone) || "",
+        email: hist.email || (leadFromBot && leadFromBot.email) || "no-email@greenvalleylandscaping.com",
+        service: hist.service || (leadFromBot && leadFromBot.service) || "See full chat",
+        town: hist.town || (leadFromBot && leadFromBot.town) || "",
+        address: hist.address || (leadFromBot && leadFromBot.address) || hist.town || "",
+        details: hist.details || (leadFromBot && leadFromBot.details) || "",
+        preferred_date: hist.preferred_date || (leadFromBot && leadFromBot.preferred_date) || "",
+        preferred_time: hist.preferred_time || (leadFromBot && leadFromBot.preferred_time) || ""
       };
-      if (clean.name && (clean.name.toLowerCase().includes("i meant") || clean.name.includes("@") || clean.name.length > 40)) clean.name = hist.name || "Chat Lead";
+      // Safety: Never let Service = Hi, Never let Name = a service, Never let Details = Address
+      if (clean.service.toLowerCase().trim() === "hi" || clean.service.toLowerCase().trim() === "hello") clean.service = hist.service || "See full chat";
+      if (isServiceText(clean.name)) clean.name = "Chat Lead";
+      if (clean.details === clean.address) clean.details = "";
+      if (clean.name && (clean.name.toLowerCase().includes("i meant") || clean.name.includes("@") || clean.name.length > 40)) clean.name = "Chat Lead";
       if (clean.email && clean.email.includes(" ")) clean.email = clean.email.split(" ").pop();
       const sent = await sendLeadToWeb3Forms(b, { name: clean.name, phone: clean.phone, email: clean.email, service: clean.service, town: clean.town, address: clean.address, details: clean.details, urgency: "", preferred_date: clean.preferred_date, preferred_time: clean.preferred_time, message: `New lead from AI Chat Bot - FULL CONVERSATION - Proof the bot works\n\n${fullChat}\n\n---\nSummary: Name=${clean.name} | Phone=${clean.phone} | Email=${clean.email} | City=${clean.town} | Project=${clean.details} | Date=${clean.preferred_date} | Time=${clean.preferred_time}` });
       leadSent = sent.sent;
