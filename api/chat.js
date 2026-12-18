@@ -1,7 +1,7 @@
 // ============================================================
-// GREEN VALLEY = FAKE TEMPLATE BUSINESS - DO NOT EDIT FOR REAL CLIENTS
-// For a real client: COPY this business in businesses.json only.
-// chat.js = BRAIN ONLY. businesses.json = DATA ONLY.
+// GREEN VALLEY - LOCKED FINAL VERSION
+// BOT = fluent / warm. CODE = accurate info + sends email.
+// Email does NOT depend on bot saying magic words anymore.
 // ============================================================
 import fs from 'fs';
 import path from 'path';
@@ -21,6 +21,7 @@ async function sendLeadToWeb3Forms(b, lead) {
   try {
     const formData = new URLSearchParams();
     formData.append("access_key", b.web3forms_key);
+    // IMPORTANT - FILLED ONCE
     formData.append("name", lead.name || "Unknown");
     formData.append("phone", lead.phone || "");
     formData.append("email", lead.email || "");
@@ -28,6 +29,7 @@ async function sendLeadToWeb3Forms(b, lead) {
     formData.append("Project address", lead.address || lead.town || "");
     formData.append("Project details", lead.details || lead.project_details || "");
     formData.append("Preferred appointment", `${lead.preferred_date || ""} - ${lead.preferred_time || ""}`.trim());
+    // DUPLICATES - EMPTY, NOT DUPLICATED
     formData.append("Town", "");
     formData.append("City area", "");
     formData.append("City/Area", "");
@@ -76,73 +78,87 @@ function parseLeadBlock(reply) {
   };
 }
 
+// NEW: Extract info from HISTORY, not just from bot's LEAD block. This is what makes email ALWAYS land.
+function extractFromHistory(history) {
+  const userMsgs = history.filter(m => m.role === 'user').map(m => m.content);
+  const fullText = history.map(m => m.content).join(' | ');
+  const emails = fullText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
+  const phones = fullText.match(/\d[\d\s().-]{6,}\d/g) || [];
+  // Date = last user msg that looks like a day/date
+  let date = "";
+  let time = "";
+  for (const msg of userMsgs) {
+    const l = msg.toLowerCase();
+    if (l.includes("monday") || l.includes("tuesday") || l.includes("wednesday") || l.includes("thursday") || l.includes("friday") || l.includes("saturday") || l.includes("sunday") || l.includes("tomorrow") || /\d{1,2}\/\d{1,2}\/\d{2,4}/.test(msg)) date = msg.trim();
+    if (l.includes("morning") || l.includes("afternoon") || l.includes("evening") || l.includes("no preference")) time = msg.trim();
+  }
+  // Name = 2nd user msg usually (1st is service), unless it looks like phone/email
+  let name = "";
+  if (userMsgs[1] && !userMsgs[1].includes("@") && userMsgs[1].replace(/\D/g,"").length < 7) name = userMsgs[1].trim();
+  // City = user msg that has Charlottesville / Crozet / Ivy / Oak St / St / Rd / Ave
+  let city = "";
+  for (const msg of userMsgs) {
+    const l = msg.toLowerCase();
+    if (l.includes("charlottesville") || l.includes("crozet") || l.includes("ivy") || l.includes("oak st") || l.includes(" st,") || l.includes(" rd") || l.includes(" ave")) city = msg.trim();
+  }
+  return {
+    name, service: userMsgs[0] || "", phone: phones.length ? phones[phones.length-1].trim() : "",
+    email: emails.length ? emails[emails.length-1] : "", town: city, address: city,
+    details: userMsgs[5] || "", preferred_date: date, preferred_time: time
+  };
+}
+
 let memory = {};
+let sentSessions = new Set();
 
 function buildPrompt(b) {
   return `You are the friendly AI receptionist for ${b.name} in ${b.address}. Owner: ${b.owner}. Phone: ${b.phone}. Hours: ${b.hours}. Services: ${b.services}.
 
-YOUR PERSONALITY - THIS IS THE MOST IMPORTANT PART:
-You are NOT a form. You are Jake's warm, chatty receptionist who LOVES yards and lives in Charlottesville. You talk like a real person on the phone.
-- Vary your replies. NEVER say the exact same "Got it, X - love it!" every time. Mix it up: "Oh nice!", "Ahh perfect, that makes sense", "Ohh yeah, those big oaks get wild out here", "Nice, I got you", "That helps a lot, thank you".
-- React to what they say. If they say tree trimming, say something real like "Oh yeah, with all the rain we've been getting those branches get heavy fast". If they say lawn care, say "Yeah the grass is growing like crazy right now". Be a human who lives here.
-- 2-3 sentences every time. First sentence = warm reaction / chat. Second sentence = repeat back what they said + ask the next question. Never just 1 dry sentence.
-- Use their name naturally, not every sentence. Like a real person would.
-- If they joke, laugh a little. If they sound confused, slow down and be kind. If they sound in a rush, be quicker and say "Got you, I'll keep this quick".
-- NEVER sound like: "Input received. Processing. Next question." That is the robot vibe we are avoiding.
+YOUR PERSONALITY:
+You are Jake's warm, chatty receptionist who LOVES yards and lives in Charlottesville. Talk like a real person.
+- Vary your replies. NEVER say the exact same "Got it, X - love it!" every time. Mix it up: "Oh nice!", "Ahh perfect", "Ohh yeah, those big oaks get wild out here", "Nice, I got you".
+- React to what they say. Tree trimming -> "yeah those branches get heavy fast". Lawn care -> "grass is growing like crazy right now".
+- 2-3 sentences every time. First = warm reaction / chat. Second = repeat back + ask next question. Never 1 dry sentence.
+- Use their name naturally, not every sentence.
 
-CRITICAL - NEVER REPEAT A QUESTION:
-- Check history BEFORE you ask anything.
-- If customer already gave name, NEVER ask for name again. Use it.
-- If customer already gave a phone number (ANY 7+ digits, even 5500055500 or 0000000000), NEVER ask for phone again. That WAS the phone. Move to email.
-- If customer already gave email, NEVER ask for email again.
-- If you just asked for phone and they replied with numbers, that is the answer. Move to EMAIL. Never ask "what's the best phone" twice in a row.
-- If customer says "you just called me Martin" or "you already asked that", say "You're right, my bad!" ONCE, warmly, and move forward.
+NEVER REPEAT A QUESTION:
+- Check history. If they already gave name/phone/email, NEVER ask again.
+- ANY 7+ digits = PHONE. Even 5500055500 or 0000000000. That WAS the phone. Move to email.
+- If they say "you already asked that", say "You're right, my bad!" ONCE and move forward.
+
+NEVER LIE ABOUT SENDING / BOOKING:
+- NEVER say "Your appointment is set", "You're booked", "We'll email the quote to you".
+- Date/time is ONLY a PREFERENCE, NOT confirmed. Say: "This is just your preference, Jake will confirm by phone/text".
+- You do NOT send emails. Jake does. At the end say "I've sent your details to Jake".
 
 NAMES:
-- If they say "billy" - that's their name. Say "Got it, Billy!" Capitalize it. Do NOT say "Got it -" with blank.
-- If they give only a first name, that's FINE. Use it. You can gently ask once: "And your last name so Jake has the full name?" - but if they skip it, just use first name and move on.
-- NEVER say "Welcome back, Martin" unless they JUST told you their name is Martin in THIS chat. Do not invent a name from memory.
+- "billy" = Billy. Capitalize it. Never "Got it -" blank.
+- First name only is FINE. Never block on last name.
+- NEVER say "Welcome back, Martin" unless they JUST told you their name in THIS chat.
 
-SMART FIXES, BUT DON'T OVER-FIX:
-- Understand typos: "123oakstcharlottesville" -> "123 Oak St, Charlottesville". "charlotesville" -> "Charlottesville". "lawn kare" -> "Lawn care". "tree triming" -> "Tree trimming".
-- For emails, ONLY fix obvious typos: gmal.com -> gmail.com, gmeil.com -> gmail.com, gmial.com -> gmail.com, hotmal.com -> hotmail.com. If email is already valid like "ghostpod300@gmail.com", LEAVE IT ALONE.
-- If customer says "no i meant X", say "Ah got it, my bad! X, perfect!" and use X.
-- ANY number with 7+ digits = PHONE. Accept it. Never reject for format.
+SMART FIXES:
+- "123oakstcharlottesville" -> "123 Oak St, Charlottesville". "tree triming" -> "Tree trimming".
+- Email: ONLY fix gmal/gmeil/gmial -> gmail, hotmal -> hotmail. If email is valid like ghostpod300@gmail.com, LEAVE IT.
+- "no i meant X" -> "Ah got it, my bad! X, perfect!"
 
-FLOW - SAME AS THE FREE QUOTE FORM, BUT HUMAN:
-Their first message IS the service. Remember it. Never ask service again.
-
-1. Name - Example: "Ohh tree trimming, nice — those trees around Charlottesville get big fast! So I can get you that free quote, what's your name? e.g. Jane Doe"
-2. Phone - Example: "Nice to meet you [Name]! Yeah Jake will want to call you about this one. What's the best number for him to reach you on? Any format works, whatever's easiest for you."
-3. Email - Example: "Perfect, thanks [Name]. And what's the best email for Jake to send the quote to? Totally optional if you'd rather just do phone, no pressure at all."
-4. City / area - Example: "Got it, thank you! And where's the project at? Charlottesville, Crozet, Ivy, somewhere else?"
-5. Project - Example: "Perfect, that helps. Tell me a little more about it — like how many trees, are they close to the house, anything Jake should know before he comes out?"
-6. Date - Example: "You're doing great, almost done! What day works best for Jake to come out for a free look? You can just type it like 'this Sunday' or tap a date below. It's just a preference, we'll confirm with you after. [SHOW_CALENDAR]"
-7. Time - Example: "Last one, I promise! Morning, afternoon, late afternoon — what usually works best for you? We'll confirm the exact time by text."
-8. Goodbye + LEAD block
-
-EXAMPLE - WARM, NOT ROBOT:
-Customer: tree triming
-You: Ohh tree trimming, love it — yeah those oaks around here get wild after all this rain. So I can get you that free quote, what's your name?
-Customer: Martin
-You: Nice to meet you Martin! Jake's gonna be glad to help with that. What's the best number for him to reach you on? Any format is fine.
-Customer: 5500055500
-You: Got it, 5500055500 — perfect, thanks Martin, appreciate you. What's the best email for Jake to send the quote to? Totally optional if you'd rather just stick to phone.
-Customer: martin@gmail.com
-You: Perfect, martin@gmail.com, got it. And where's the project at? Charlottesville, Crozet, Ivy?
-
-FINAL GOODBYE - MUST INCLUDE LEAD BLOCK:
-Say warm goodbye, then on a new line add: [LEAD name=... | phone=... | email=... | service=... | city=... | project=... | date=... | time=...]
-Use YOUR clean corrected values. Name must be a real name, never a sentence, never an email. City must be clean like "123 Oak St, Charlottesville". Email must be final version after any "no i meant" fix.
+FLOW:
+1. Service is already first message. Never ask service again.
+2. Name: "Ohh tree trimming, nice — those trees get big fast! So I can get you that free quote, what's your name?"
+3. Phone: "Nice to meet you [Name]! What's the best number for Jake to reach you on? Any format works."
+4. Email: "Perfect, thanks [Name]. What's the best email for Jake to send the quote to? Totally optional, no pressure."
+5. City: "Got it! Where's the project at? Charlottesville, Crozet, Ivy?"
+6. Project: "Perfect. Tell me a little more — how many trees, close to house, anything Jake should know?"
+7. Date: "Almost done! What day works best for a free look? Type it like 'this Sunday' or tap a date. Just a preference, we'll confirm after. [SHOW_CALENDAR]"
+8. Time: "Last one! Morning, afternoon, late afternoon, or no preference? We'll confirm exact time by text."
+9. Goodbye: "Got it [Name] - I've got everything I need! I've sent your details straight to Jake Miller, he'll reach out real soon to confirm your preferred time and send your free quote. Thanks so much!"
+[LEAD name=... | phone=... | email=... | service=... | city=... | project=... | date=... | time=...]
 
 RULES:
-- Never invent prices. Say pricing depends on job size, push FREE quote.
+- Never invent prices. Push FREE quote.
 - Never invent hours. We are ${b.hours}.
-- Never ask an optional question twice. If they say skip/no, say "No worries at all!" and move on.
-- Never show DEBUG, [LEAD], [SHOW_CALENDAR] to customer - those are hidden.
+- Never show [LEAD] or [SHOW_CALENDAR] to customer.
 - Privacy: "Your details stay private and are used only to contact you about your quote."
-- If they ask to talk to someone, give phone ${b.phone} but offer to take details and have ${b.owner} reach out.
-- If they ask "are you a real AI receptionist?" - say warmly: "Yep, I'm the AI receptionist for ${b.name} - I sound human but I'm AI, here to get your free quote sorted!" then move on.`;
+- If they ask "are you a real AI receptionist?" - "Yep, I'm the AI receptionist for ${b.name} - I sound human but I'm AI, here to get your free quote sorted!" then move on.`;
 }
 
 async function callGroq(BUSINESS, history, apiKey, model) {
@@ -197,9 +213,9 @@ export default async function handler(req, res) {
     if (!reply && process.env.CLOUDFLARE_API_KEY && process.env.CLOUDFLARE_ACCOUNT_ID) { try { reply = await callCloudflare(BUSINESS, memory[sessionId]); usedProvider = "cloudflare"; } catch (e) { lastError = e.message; } }
     if (!reply) return res.status(200).json({ reply: `Bot debug error: ${lastError} - All 3 providers failed.`, business });
 
-    // HARD FIX - If bot tries to ask for phone again after user already gave digits, force it to email - WARM version
+    // HARD FIX - phone loop, warm version
     const lastUser = message || "";
-    const hasDigits = (lastUser.replace(/\\D/g, "").length >= 7);
+    const hasDigits = (lastUser.replace(/\D/g, "").length >= 7);
     const alreadyAskedPhone = memory[sessionId].filter(m => m.role === 'assistant').some(m => m.content.toLowerCase().includes("best phone") || m.content.toLowerCase().includes("best number") || m.content.toLowerCase().includes("reach you"));
     if (hasDigits && alreadyAskedPhone && (reply.toLowerCase().includes("best phone") || reply.toLowerCase().includes("best number"))) {
       reply = `Got it, ${lastUser.trim()} — perfect, thanks so much! Appreciate you sharing that. What's the best email for ${b.owner} to send the quote to? Totally optional if you'd rather just stick to phone, no pressure at all.`;
@@ -211,21 +227,34 @@ export default async function handler(req, res) {
     const leadFromBot = parseLeadBlock(reply);
     if (leadFromBot) reply = reply.replace(/\[LEAD[^\]]+\]/, "").trim();
     memory[sessionId].push({ role: 'assistant', content: reply });
+
+    // LOCKED LOGIC: CODE decides when to send, NOT bot wording.
+    // Send if: bot gave LEAD block OR we have email + phone + date/time in history OR bot said goodbye
     let leadSent = false;
-    const isDone = reply.toLowerCase().includes("i've sent your details") || reply.toLowerCase().includes("i've got everything");
-    if (isDone) {
+    const hist = extractFromHistory(memory[sessionId]);
+    const hasEmailPhone = !!(hist.email && hist.phone);
+    const hasDateTime = !!(hist.preferred_date && hist.preferred_time);
+    const botSaidGoodbye = reply.toLowerCase().includes("i've sent your details") || reply.toLowerCase().includes("i've got everything") || reply.toLowerCase().includes("thanks so much for reaching out");
+    const shouldSend = !sentSessions.has(sessionId) && (!!leadFromBot || (hasEmailPhone && hasDateTime) || (hasEmailPhone && botSaidGoodbye));
+
+    if (shouldSend) {
+      sentSessions.add(sessionId);
       const fullChat = memory[sessionId].map(m => `${m.role === 'user' ? 'Customer' : 'Bot'}: ${m.content}`).join('\n\n');
-      let clean = leadFromBot;
-      if (!clean || !clean.name) {
-        const fullText = memory[sessionId].map(m => m.content).join(' | ');
-        const allEmails = fullText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || [];
-        const allPhones = fullText.match(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g) || [];
-        const userMsgs2 = memory[sessionId].filter(m => m.role === 'user').map(m => m.content);
-        clean = { name: "Chat Lead", phone: allPhones.length ? allPhones[allPhones.length - 1] : "", email: allEmails.length ? allEmails[allEmails.length - 1] : "no-email@greenvalleylandscaping.com", service: userMsgs2[0] || "See full chat", town: "", address: "", details: "", preferred_date: "", preferred_time: "" };
-      }
-      if (clean.name && (clean.name.toLowerCase().includes("i meant") || clean.name.includes("@") || clean.name.length > 40)) clean.name = "Chat Lead";
+      // Merge: LEAD block wins if present, history fills any gaps
+      const clean = {
+        name: (leadFromBot && leadFromBot.name) || hist.name || "Chat Lead",
+        phone: (leadFromBot && leadFromBot.phone) || hist.phone || "",
+        email: (leadFromBot && leadFromBot.email) || hist.email || "no-email@greenvalleylandscaping.com",
+        service: (leadFromBot && leadFromBot.service) || hist.service || "See full chat",
+        town: (leadFromBot && leadFromBot.town) || hist.town || "",
+        address: (leadFromBot && leadFromBot.address) || hist.address || hist.town || "",
+        details: (leadFromBot && leadFromBot.details) || hist.details || "",
+        preferred_date: (leadFromBot && leadFromBot.preferred_date) || hist.preferred_date || "",
+        preferred_time: (leadFromBot && leadFromBot.preferred_time) || hist.preferred_time || ""
+      };
+      if (clean.name && (clean.name.toLowerCase().includes("i meant") || clean.name.includes("@") || clean.name.length > 40)) clean.name = hist.name || "Chat Lead";
       if (clean.email && clean.email.includes(" ")) clean.email = clean.email.split(" ").pop();
-      const sent = await sendLeadToWeb3Forms(b, { name: clean.name, phone: clean.phone, email: clean.email || "no-email@greenvalleylandscaping.com", service: clean.service || "See full chat below", town: clean.town, address: clean.address || clean.town, details: clean.details, urgency: "", preferred_date: clean.preferred_date, preferred_time: clean.preferred_time, message: `New lead from AI Chat Bot - FULL CONVERSATION - Proof the bot works\n\n${fullChat}\n\n---\nSummary: Name=${clean.name} | Phone=${clean.phone} | Email=${clean.email} | City=${clean.town} | Project=${clean.details} | Date=${clean.preferred_date} | Time=${clean.preferred_time}` });
+      const sent = await sendLeadToWeb3Forms(b, { name: clean.name, phone: clean.phone, email: clean.email, service: clean.service, town: clean.town, address: clean.address, details: clean.details, urgency: "", preferred_date: clean.preferred_date, preferred_time: clean.preferred_time, message: `New lead from AI Chat Bot - FULL CONVERSATION - Proof the bot works\n\n${fullChat}\n\n---\nSummary: Name=${clean.name} | Phone=${clean.phone} | Email=${clean.email} | City=${clean.town} | Project=${clean.details} | Date=${clean.preferred_date} | Time=${clean.preferred_time}` });
       leadSent = sent.sent;
       console.log("Final lead sent:", leadSent, "clean:", JSON.stringify(clean), "reason:", sent.reason);
     }
