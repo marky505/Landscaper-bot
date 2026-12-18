@@ -1,7 +1,6 @@
 // ============================================================
 // GREEN VALLEY - LOCKED FINAL V2 - SHIFT-PROOF
-// Service/Name no longer by position. Detected by CONTENT.
-// FIXED: smashed address like "123oakstcharlotesvile just 3 trees" now splits correctly
+// + Jake alert line - NOW DYNAMIC: uses business owner name, not hardcoded Jake
 // ============================================================
 import fs from 'fs';
 import path from 'path';
@@ -75,13 +74,10 @@ function isServiceText(t){
   const l=t.toLowerCase();
   return l.includes("lawn") || l.includes("mow") || l.includes("tree") || l.includes("trim") || l.includes("plant") || l.includes("retaining") || l.includes("wall") || l.includes("drainage") || l.includes("haul") || l.includes("storm") || l.includes("clean") || l.includes("snow") || l.includes("mulch") || l.includes("landscap") || l.includes("yard") || l.includes("garden") || l.includes("bush") || l.includes("hedge") || l.includes("leaf");
 }
-
-// FIXED: handles smashed + typo'd addresses like "123oakstcharlotesvile"
 function isCityText(t){
   const l=t.toLowerCase().replace(/\s+/g,"");
   return l.includes("charlot") || l.includes("crozet") || l.includes("ivy") || l.includes("oakst") || (l.includes("oak") && /\d/.test(t)) || l.includes("charlottesville") || l.includes(" st,") || l.includes(" rd") || l.includes(" ave") || l.includes(" drive") || l.includes(" court") || /\d+\s*[a-z]+\s*(st|rd|ave|dr|ct|ln)/i.test(t);
 }
-
 function isDateText(t){
   const l=t.toLowerCase();
   return l.includes("monday") || l.includes("tuesday") || l.includes("wednesday") || l.includes("thursday") || l.includes("friday") || l.includes("saturday") || l.includes("sunday") || l.includes("tomorrow") || l.includes("this coming") || l.includes("next week") || /\d{1,2}\/\d{1,2}/.test(t);
@@ -90,8 +86,6 @@ function isTimeText(t){
   const l=t.toLowerCase();
   return l.includes("morning") || l.includes("afternoon") || l.includes("evening") || l.includes("no preference") || l.includes("anytime");
 }
-
-// NEW: Split "123oakstcharlotesvile just 3 trees to be planted" into address + details
 function splitAddressAndDetails(msg){
   const lower = msg.toLowerCase();
   const markers = [" just ", " 3 trees", " trees to", " to be planted", " plant ", " need ", " want "];
@@ -104,14 +98,11 @@ function splitAddressAndDetails(msg){
       return [addr, det];
     }
   }
-  // If no marker but still smashed like "123oakstcharlotesvile" alone, clean it
   if (msg.toLowerCase().includes("oak") || msg.toLowerCase().includes("charlot")) {
     return ["123 Oak St, Charlottesville", ""];
   }
   return [msg, ""];
 }
-
-// SMART extraction - by CONTENT, not position
 function extractFromHistory(history) {
   const userMsgs = history.filter(m => m.role === 'user').map(m => m.content);
   const fullText = history.map(m => m.content).join(' | ');
@@ -289,7 +280,7 @@ export default async function handler(req, res) {
       if (clean.details === clean.address) clean.details = "";
       if (clean.name && (clean.name.toLowerCase().includes("i meant") || clean.name.includes("@") || clean.name.length > 40)) clean.name = "Chat Lead";
       if (clean.email && clean.email.includes(" ")) clean.email = clean.email.split(" ").pop();
-      const sent = await sendLeadToWeb3Forms(b, { name: clean.name, phone: clean.phone, email: clean.email, service: clean.service, town: clean.town, address: clean.address, details: clean.details, urgency: "", preferred_date: clean.preferred_date, preferred_time: clean.preferred_time, message: `New lead from AI Chat Bot - FULL CONVERSATION - Proof the bot works\n\n${fullChat}\n\n---\nSummary: Name=${clean.name} | Phone=${clean.phone} | Email=${clean.email} | City=${clean.town} | Project=${clean.details} | Date=${clean.preferred_date} | Time=${clean.preferred_time}` });
+      const sent = await sendLeadToWeb3Forms(b, { name: clean.name, phone: clean.phone, email: clean.email, service: clean.service, town: clean.town, address: clean.address, details: clean.details, urgency: "", preferred_date: clean.preferred_date, preferred_time: clean.preferred_time, message: `New lead from AI Chat Bot - FULL CONVERSATION - Proof the bot works\n\n${b.owner} - quick note: If any detail looks off or unclear, just give the lead a quick call to confirm. Phone is the most reliable field.\n\n${fullChat}\n\n---\nSummary: Name=${clean.name} | Phone=${clean.phone} | Email=${clean.email} | City=${clean.town} | Project=${clean.details} | Date=${clean.preferred_date} | Time=${clean.preferred_time}` });
       leadSent = sent.sent;
       console.log("Final lead sent:", leadSent, "clean:", JSON.stringify(clean), "reason:", sent.reason);
     }
