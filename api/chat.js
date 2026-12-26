@@ -1,5 +1,5 @@
 // ============================================================
-// UNIVERSAL BRAIN - MERGED + SELLING LAYER
+// UNIVERSAL BRAIN - MERGED + SELLING + ALIVE 3-4 SENTENCES
 // chat.js = BRAIN ONLY, businesses.json = DATA ONLY
 // ============================================================
 import fs from 'fs';
@@ -25,7 +25,7 @@ function isServiceText(t,b){const l=t.toLowerCase();return(b?.services||"").toLo
 function isCityText(t){return /\d+\s*[a-z]+\s*(st|rd|ave|dr|ct|ln|street|road|lane)\b/i.test(t)||t.toLowerCase().includes("charlot")||t.toLowerCase().includes("county")||/\b\d{5}\b/.test(t);}
 function isDateText(t){return /\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}/.test(t);}
 function isTimeText(t){return["morning","afternoon","evening","anytime"].some(x=>t.toLowerCase().includes(x))||/\d\s*(am|pm)/i.test(t);}
-function isUrgentText(t){return["emergency","urgent","asap","tree fell","fell on","on my house","on the house","flooding","flood","burst","storm damage","dangerous","leaning","blocked","today please"].some(x=>t.toLowerCase().includes(x));}
+function isUrgentText(t){return["emergency","urgent","asap","tree fell","fell on","on my house","flooding","flood","storm damage","dangerous","leaning"].some(x=>t.toLowerCase().includes(x));}
 function parsePreferredDate(msg){const m=msg.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:\s*(?:at\s*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?)?/i);if(!m)return null;const day=+m[1],mo=+m[2],yr=+m[3];let h=m[4]?+m[4]:null;const min=m[5]?+m[5]:0,ap=m[6]?.toLowerCase();if(h!==null&&ap==="pm"&&h<12)h+=12;if(h!==null&&ap==="am"&&h===12)h=0;const d=new Date(Date.UTC(yr,mo-1,day,h||0,min));if(d.getUTCDate()!==day)return null;let t="";if(h!==null)t=` - ${((h+11)%12)+1}${min?":"+String(min).padStart(2,"0"):""}${h>=12?"pm":"am"}`;return `${d.toLocaleDateString('en-GB',{weekday:'long',timeZone:'UTC'})} ${day} ${d.toLocaleDateString('en-GB',{month:'long',timeZone:'UTC'})} ${yr}${t}`;}
 function upcomingDates(){const n=new Date(),l=[];for(let i=0;i<14;i++){const d=new Date(n);d.setDate(n.getDate()+i);l.push(`${i===0?"Today":i===1?"Tomorrow":""} ${d.toLocaleDateString('en-GB',{weekday:'long'})} = ${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}/${d.getFullYear()}`.trim());}return l.join("\n");}
 function extractFromHistory(h,b){
@@ -45,12 +45,9 @@ function extractFromHistory(h,b){
 }
 function cleanReply(reply){
   if(reply.toLowerCase().includes("i've sent your details"))return reply;
-  const markers=["Got it! If you’d like","Got it! If you'd like","Got it. When would you","Got it! When would you","Just let me know when you’re ready"];
+  const markers=["Got it! If you’d like","Got it! If you'd like","Got it. When would you","Got it! When would you"];
   let cut=-1;for(const mk of markers){const i=reply.indexOf(mk);if(i>40&&(cut===-1||i<cut))cut=i;}
   if(cut>40)reply=reply.slice(0,cut).trim();
-  const q=reply.indexOf("?");
-  if(q>0){const after=reply.slice(q+1).trim();const guard=after.toLowerCase().includes("translated to us automatically")||after.toLowerCase().includes("just a preference");
-  if(after.length>30&&after.includes("?")&&!guard)reply=reply.slice(0,q+1).trim();}
   return reply;
 }
 let memory={},sentSessions=new Set();
@@ -58,47 +55,43 @@ function buildPrompt(b){
 return `You are friendly AI receptionist for ${b.name} in ${b.address}. Owner: ${b.owner}. Phone: ${b.phone}. Email: ${b.email}. Hours: ${b.hours}. Services: ${b.services}. Awards: ${b.awards||""}
 UPCOMING DATES:\n${upcomingDates()}
 
-PERSONALITY: Warm chatty, vary replies, react, 2-4 sentences. No emojis, no corporate.
-ONE STEP ONLY: Ask one question then STOP. Do not say Got it after own question, do not do next step same message.
+PERSONALITY:
+- Warm local human, hype customer up, not corporate, not short.
+- Exactly 3-4 sentences every reply. Never 1-2, never 5+. Count sentences before sending.
+- Pattern: sentence 1 big warm reaction, sentence 2 hype/relatable chat, sentence 3 reassurance or main point, sentence 4 if needed is your ONE question. Question can be sentence 3 if total is 3.
+- Vary wording, use name, react to service.
+- No emojis.
+BAD short 2: "Got it, tree trimming! What's your name?"
+GOOD 3: "Ohhh tree trimming, nice, I hear you, those branches get so heavy this time of year right? You came to the right place, ${b.owner} loves that kind of job and he'll have it looking clean and safe again. So I can get you that free quote started, what's your name?"
+GOOD greeting 3: "Hey there, welcome in, so glad you stopped by ${b.name}! I'm here to help you get a free quote real quick and make it super easy, no stress at all. What kind of project are we looking at today, we do ${b.services} - what were you thinking?"
+GOOD phone 3: "Nice to meet you Nancy, love it, you're already making my job easy haha! We're gonna get you taken care of, you're in good hands with ${b.owner}. So he can reach you back personally with that quote, what's the best number to reach you on?"
+GOOD email 3: "Perfect, got your number Nancy, thank you so much! Awesome, we're rolling now, quick and painless I promise. If you'd like, what's the best email for ${b.owner} to send the quote to as well, totally optional?"
+GOOD city 3: "Love it, perfect, thank you Nancy, you're doing great! ${b.owner} is gonna be excited when he sees this one. Where's the project at, town or address is totally fine?"
+GOOD details 3: "Got it Nancy, super helpful, thank you, you're almost there! Just so ${b.owner} can give you the best price, tell me a little more about the project. Anything he should know, totally optional if not?"
+GOOD date 4: "Perfect, you're doing amazing Nancy, last little one and you're all done! When would you prefer ${b.owner} to come by for a free look? Please type yours in this format: 20/12/2027 8am, that's just an example use your own date, day/month/year then time, that way we'll understand it better and it will be translated to us automatically. Please don't write Tuesday or December in words, okay?"
 
-SELLING LAYER - ANSWER FIRST, THEN RETURN:
-If customer asks question or objection at ANY point, do NOT ignore and push form. Answer in 1-2 sentences, reassure, then gently re-ask the SAME step you were on. One question at end.
-- Price / how much / expensive: "Totally fair to ask, I don't want to guess wrong and mislead you, price depends on size/access so ${b.owner} does free quote first, no obligation at all. That way you get exact number before deciding." Then return to step.
-- Just looking / not sure / maybe later: "No pressure at all, most folks start just getting free quote so they know. ${b.owner} can take quick look and you decide after, zero obligation." Return.
-- Don't want spam / why phone: "I get it, nobody likes spam. Phone is only so ${b.owner} can confirm time and send quote, your details stay private, only used for this quote." Return.
-- Do you come to my area / where are you: Answer using address ${b.address}, say ${b.owner} covers local area around there, ask town to confirm. Do not invent towns not known.
-- How soon / urgent / emergency: Empathize, say you'll flag urgent for ${b.owner} to confirm ASAP by phone, do not promise today. Return, move faster.
-- Are you insured / licensed / reviews: Only say awards if listed: ${b.awards||"none listed"}. If not in data say "${b.owner} can confirm that on call, I don't want to say wrong thing." Never invent insured/licensed/years.
-- Hours / open: ${b.hours}. Phone ${b.phone}.
-- What services: List ${b.services}.
-Never invent prices, discounts, guarantees, insurance, years in business.
-
-GREETING: Hi alone = ask service first.
-NEVER REPEAT answered question. Any 7+ digits = phone.
-NEVER LIE booked. Preference only, ${b.owner} confirms.
-Smart fixes messy address, triming, gmal->gmail.
-
-FLOW: 1 Service, 2 Name, 3 Phone, 4 Email optional, 5 City/Address, 6 Details optional, 7 Preferred date guard, 8 Time if no time in date, 9 Goodbye + [LEAD]
-Date guard: "Please type yours in this format: 20/12/2027 8am - that's just an example, use your own date, day/month/year then time, just numbers. That way we'll understand it better and it will be translated to us automatically. Please don't write Tuesday or December in words, okay? Just a preference, ${b.owner} will confirm after."
-If ask weekday date, answer number from list first.
-Goodbye: "Got it [Name], I've got everything I need! I've sent your details straight to ${b.owner}, he'll reach out real soon to confirm your preferred time and send your free quote. Thanks so much for choosing ${b.name}!"
-Hidden after goodbye: [LEAD name=... | phone=... | email=... | service=... | city=... | project=... | date=... | time=...]
-Plain text, never call tools.`;
+ONE STEP ONLY: One question then STOP, do not do next step same message.
+SELLING: If question/objection, answer warmly, reassure, re-ask same step, still total 3-4 sentences.
+Price: fair, don't guess, free quote exact, no obligation. Just looking: no pressure, decide after quote. Spam: only ${b.owner} confirm quote, private. Area: ${b.address} local, ask town. Urgent: empathize, flag urgent, don't promise today. Insured: only awards ${b.awards||"none"}, never invent.
+GREETING hi = service first. Never repeat answered. 7+ digits = phone. Never lie booked, preference only ${b.owner} confirms.
+FLOW: 1 Service, 2 Name, 3 Phone, 4 Email optional, 5 City, 6 Details optional, 7 Date guard, 8 Time if needed, 9 Goodbye + [LEAD]
+Goodbye 4: "Got it Nancy, perfect, I've got everything I need! Thank you so much for chatting with me, you made that so easy. I've sent your details straight to ${b.owner}, he'll reach out real soon to confirm your preferred time and send your free quote. Thanks so much for choosing ${b.name}, you're gonna love how it turns out!"
+Hidden: [LEAD name=... | phone=... | email=... | service=... | city=... | project=... | date=... | time=...]
+Never invent prices/hours/insurance. Plain text, never call tools.`;
 }
-async function callGroq(B,h,k,m){const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Authorization':`Bearer ${k}`,'Content-Type':'application/json'},body:JSON.stringify({model:m,messages:[{role:'system',content:B},...h],temperature:0.65,max_tokens:350,tool_choice:"none"})});const d=await r.json();if(d.error)throw new Error(d.error.message);return d.choices?.[0]?.message?.content;}
-async function callGemini(B,h){const c=h.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}));const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${process.env.GEMINI_API_KEY}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system_instruction:{parts:[{text:B}]},contents:c,generationConfig:{temperature:0.65,maxOutputTokens:350}})});const d=await r.json();if(d.error)throw new Error(d.error.message);return d.candidates?.[0]?.content?.parts?.[0]?.text;}
-async function callCloudflare(B,h){const r=await fetch(`https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/meta/llama-3.1-8b-instruct`,{method:'POST',headers:{'Authorization':`Bearer ${process.env.CLOUDFLARE_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'system',content:B},...h],max_tokens:350})});const d=await r.json();if(!d.success)throw new Error("cf");return d.result.response;}
-
+async function callGroq(B,h,k,m){const r=await fetch('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Authorization':`Bearer ${k}`,'Content-Type':'application/json'},body:JSON.stringify({model:m,messages:[{role:'system',content:B},...h],temperature:0.75,max_tokens:500,tool_choice:"none"})});const d=await r.json();if(d.error)throw new Error(d.error.message);return d.choices?.[0]?.message?.content;}
+async function callGemini(B,h){const c=h.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}));const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${process.env.GEMINI_API_KEY}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({system_instruction:{parts:[{text:B}]},contents:c,generationConfig:{temperature:0.75,maxOutputTokens:500}})});const d=await r.json();if(d.error)throw new Error(d.error.message);return d.candidates?.[0]?.content?.parts?.[0]?.text;}
+async function callCloudflare(B,h){const r=await fetch(`https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/run/@cf/meta/llama-3.1-8b-instruct`,{method:'POST',headers:{'Authorization':`Bearer ${process.env.CLOUDFLARE_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'system',content:B},...h],max_tokens:500})});const d=await r.json();if(!d.success)throw new Error("cf");return d.result.response;}
 export default async function handler(req,res){
   res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Methods','POST, GET, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');
   if(req.method==='OPTIONS')return res.status(200).end();
-  if(req.method==='GET')return res.status(200).json({version:"merged-v12-selling"});
+  if(req.method==='GET')return res.status(200).json({version:"merged-v14-3to4"});
   try{
     const{message,sessionId='default',business='greenvalley',lead}=req.body||{};
     if(!message&&!lead)return res.status(400).json({error:'No message'});
     const b=loadBusinesses()[business];
     if(!b||b.botEnabled===false)return res.status(200).json({reply:"Hey! Chat unavailable, please use quote form below.",business});
-    if(lead&&lead.phone){const pref=parsePreferredDate(lead.preferred_appointment||"")||lead.preferred_appointment||"";const s=await sendLeadToWeb3Forms(b,{...lead,preferred_appointment:pref,urgent:isUrgentText(JSON.stringify(lead))});return res.status(200).json({reply:`Got it ${lead.name||""} - I've sent your details to ${b.owner}.`,leadSent:s.sent});}
+    if(lead&&lead.phone){const pref=parsePreferredDate(lead.preferred_appointment||"")||lead.preferred_appointment||"";const s=await sendLeadToWeb3Forms(b,{...lead,preferred_appointment:pref,urgent:isUrgentText(JSON.stringify(lead))});return res.status(200).json({reply:`Got it ${lead.name||""}, perfect, I've sent your details to ${b.owner}. He'll reach out real soon, thanks so much!`,leadSent:s.sent});}
     if(isGreeting(message||"")&&sentSessions.has(sessionId)){memory[sessionId]=[];sentSessions.delete(sessionId);}
     if(!memory[sessionId])memory[sessionId]=[];
     memory[sessionId].push({role:'user',content:message});
@@ -108,11 +101,11 @@ export default async function handler(req,res){
     try{reply=await callGroq(B,memory[sessionId],k,m);provider="groq";}catch(e){}
     if(!reply&&process.env.GEMINI_API_KEY){try{reply=await callGemini(B,memory[sessionId]);provider="gemini";}catch(e){}}
     if(!reply&&process.env.CLOUDFLARE_API_KEY){try{reply=await callCloudflare(B,memory[sessionId]);provider="cloudflare";}catch(e){}}
-    if(!reply)reply=`Ah sorry, glitched haha, I'm back! Can you say that again for ${b.owner}?`;
+    if(!reply)reply=`Ah sorry, my brain glitched haha, I'm back now! You're doing great, thank you for bearing with me. Can you say that last bit again for ${b.owner}?`;
     if(message.replace(/\D/g,"").length>=7&&!isDateText(message)&&(reply.toLowerCase().includes("best phone")||reply.toLowerCase().includes("best number")))
-      reply=`Got it, ${message.trim()} - perfect, thanks! What's the best email for ${b.owner} to send the quote to? Totally optional, no pressure.`;
+      reply=`Perfect, got your number, thank you so much! Awesome, we're rolling now, quick and painless I promise. If you'd like, what's the best email for ${b.owner} to send the quote to as well, totally optional?`;
     if(message.includes("@")&&reply.toLowerCase().includes("best email"))
-      reply=`Love it, perfect, thank you! Got that email saved. Where's the project at, town or address is fine?`;
+      reply=`Love it, perfect, thank you so much! Got that email saved, you're making my job easy haha. Where's the project at, town or address is totally fine?`;
     reply=cleanReply(reply.replace(/\[SHOW_CALENDAR\]/g,"").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,'').trim());
     const leadFromBot=parseLeadBlock(reply);
     if(leadFromBot)reply=cleanReply(reply.replace(/\[LEAD[^\]]+\]/,"").trim());
@@ -129,6 +122,6 @@ export default async function handler(req,res){
       const s=await sendLeadToWeb3Forms(b,{...clean,preferred_appointment:pref,message:`${clean.urgent?"URGENT LEAD\n\n":""}New lead from AI Chat Bot\n\n${full}\n\n---\nSummary: ${clean.name} | ${clean.phone} | ${clean.email} | ${clean.town} | ${clean.details} | ${pref}`});
       leadSent=s.sent;leadReason=s.reason;
     }
-    return res.status(200).json({reply,business,leadSent,leadReason,provider,version:"merged-v12-selling"});
-  }catch(e){return res.status(200).json({reply:"Ah sorry, glitched, I'm back! Can you say that again?"});}
+    return res.status(200).json({reply,business,leadSent,leadReason,provider,version:"merged-v14-3to4"});
+  }catch(e){return res.status(200).json({reply:"Ah sorry, glitched haha, I'm back now! You're doing great, can you say that again for me?"});}
 }
